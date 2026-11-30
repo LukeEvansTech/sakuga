@@ -5,7 +5,8 @@ import datetime as dt
 
 import pytest
 from fastapi.testclient import TestClient
-from sakuga import notify, sweep
+from fieldkit import notify
+from sakuga import sweep
 from sakuga.db import DB
 from sakuga.llm import LLM
 from sakuga.sources import Raw
@@ -57,7 +58,7 @@ def test_digest_marks_cels_only_after_send(env, monkeypatch):
     monkeypatch.setattr(
         notify,
         "send",
-        lambda u, title, body, link, lt: sent.append((title, link)) or "sent",
+        lambda u, title, body, link, lt, **kw: sent.append((title, link)) or "sent",
     )
     assert sweep.digest(db, s) == "sent"
     assert sent[0][0] == "2 new cels today" and sent[0][1].endswith("/today")

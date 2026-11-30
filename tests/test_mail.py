@@ -6,8 +6,9 @@ import io
 
 import pytest
 from fastapi.testclient import TestClient
+from fieldkit import notify
 from PIL import Image
-from sakuga import mail, notify, sweep
+from sakuga import mail, sweep
 from sakuga.web import create_app
 
 T = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")

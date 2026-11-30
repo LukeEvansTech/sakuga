@@ -13,7 +13,9 @@ import threading
 import time
 from pathlib import Path
 
-from . import catalog, ebay, filters, images, mail, notify, sources
+from fieldkit import notify
+
+from . import catalog, ebay, filters, images, mail, sources
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
