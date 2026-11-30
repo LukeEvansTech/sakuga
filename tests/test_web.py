@@ -3,6 +3,7 @@
 import dataclasses
 import datetime as dt
 
+import pytest
 from fastapi.testclient import TestClient
 from sakuga import notify, sweep
 from sakuga.db import DB
@@ -32,6 +33,12 @@ def test_pages_render(env):
     assert c.get("/img/../sakuga.db").status_code == 404
     m = c.get("/metrics").text
     assert "sakuga_last_success_timestamp_seconds 0" in m and "sakuga_cels 3" in m
+
+
+def test_bad_cron_stops_the_app_at_start(env):
+    s, db = env
+    with pytest.raises(ValueError):
+        create_app(dataclasses.replace(s, schedule="not a cron"), db, start_scheduler=True)
 
 
 def test_cross_site_post_refused(env):

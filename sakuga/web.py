@@ -14,8 +14,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from fieldkit import scheduler
 
-from . import mail, scheduler, sweep
+from . import mail, sweep
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
