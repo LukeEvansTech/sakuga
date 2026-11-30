@@ -117,7 +117,7 @@ def test_scheduler_waits_across_the_autumn_clock_change():
     import datetime as dt  # pylint: disable=import-outside-toplevel
     from zoneinfo import ZoneInfo  # pylint: disable=import-outside-toplevel
 
-    from sakuga.scheduler import next_time  # pylint: disable=import-outside-toplevel
+    from fieldkit.scheduler import next_time  # pylint: disable=import-outside-toplevel
 
     london = ZoneInfo("Europe/London")
     now = dt.datetime(2026, 10, 25, 1, 40, tzinfo=london)  # first 01:40, still BST
