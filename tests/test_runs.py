@@ -1,0 +1,194 @@
+"""The run ledger and the sweep lock come from fieldkit.runs; an old volume still opens."""
+
+import sqlite3
+import subprocess
+import sys
+
+import pytest
+from fastapi.testclient import TestClient
+from fieldkit import runs
+from sakuga import config, sweep
+from sakuga.db import DB, SCHEMA
+from sakuga.llm import LLM
+from sakuga.web import create_app
+
+# The two tables as origin/main created them, with the stamps its code wrote.
+OLD_RUNS = """
+CREATE TABLE runs (
+    id INTEGER PRIMARY KEY,
+    started TEXT NOT NULL,
+    finished TEXT,
+    status TEXT NOT NULL DEFAULT 'running',
+    trigger TEXT NOT NULL DEFAULT 'schedule',
+    listings INTEGER NOT NULL DEFAULT 0,
+    kept INTEGER NOT NULL DEFAULT 0,
+    new_cels INTEGER NOT NULL DEFAULT 0,
+    llm_calls INTEGER NOT NULL DEFAULT 0,
+    llm_cost REAL NOT NULL DEFAULT 0,
+    alerts TEXT NOT NULL DEFAULT '',
+    error TEXT
+);
+CREATE TABLE run_sources (
+    run_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    count INTEGER,
+    error TEXT,
+    seconds REAL NOT NULL DEFAULT 0,
+    partial INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (run_id, name)
+);
+"""
+KV = "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);\n"
+# What origin/main's /metrics said for the rows in old_volume().
+OLD_METRICS = """# HELP sakuga_last_success_timestamp_seconds Finish time of the last sweep that read listings.
+# TYPE sakuga_last_success_timestamp_seconds gauge
+sakuga_last_success_timestamp_seconds 1795163700
+# TYPE sakuga_last_run_failed gauge
+sakuga_last_run_failed 1
+# TYPE sakuga_cels gauge
+sakuga_cels 2
+# TYPE sakuga_cels_available gauge
+sakuga_cels_available 1
+"""
+
+
+def old_volume(path):
+    """A database file holding the old-format ledger, with rows and a sweep a restart cut off."""
+    con = sqlite3.connect(path)
+    # The old runs tables stand in for runs.SCHEMA's; everything else is the current schema.
+    con.executescript(KV + OLD_RUNS + SCHEMA)
+    for i, (status, fin, listings) in enumerate(
+        [
+            ("success", "2026-11-20 08:05:00", 120),
+            ("partial", "2026-11-20 08:35:00", 90),
+            ("running", None, 0),
+            ("failed", "2026-11-20 09:05:00", 0),
+        ],
+        1,
+    ):
+        con.execute(
+            "INSERT INTO runs (id, started, finished, status, listings, kept, new_cels,"
+            " llm_calls, llm_cost) VALUES (?, '2026-11-20 08:00:00', ?, ?, ?, 3, 1, 4, 0.0123)",
+            (i, fin, status, listings),
+        )
+    con.execute("INSERT INTO run_sources (run_id, name, count, partial) VALUES (1, 'Yahoo', 60, 1)")
+    for avail in (1, 0):
+        con.execute(
+            "INSERT INTO cels (franchise, kind, first_seen, last_seen, available)"
+            " VALUES ('eva', 'cel', 't', 't', ?)",
+            (avail,),
+        )
+    con.commit()
+    con.close()
+
+
+def fake_collect(s, db, run_id, _check=None):
+    """collect() as a sweep sees it: two searches read, one failed."""
+    del s
+    runs.source(db, run_id, "a", count=2, seconds=1.234)
+    runs.source(db, run_id, "b", error="Timeout", seconds=0.5)
+    return [], {"b"}, set(), {}
+
+
+@pytest.fixture
+def quiet(monkeypatch):
+    monkeypatch.setattr(sweep, "collect", fake_collect)
+    monkeypatch.setattr(sweep, "to_check", lambda db: [])
+
+
+def test_old_volume_opens_reads_and_writes(tmp_path, monkeypatch):
+    monkeypatch.setenv("SAKUGA_DATA", str(tmp_path))
+    s = config.load()
+    old_volume(s.db_path)
+    db = DB(s.db_path)
+    c = TestClient(create_app(s, db))
+    assert c.get("/log").status_code == 200  # reads the old stamps
+    assert c.get("/metrics").text == OLD_METRICS  # byte for byte what the old code served
+    assert db.one("SELECT status, finished FROM runs WHERE id = 3")["status"] == "interrupted"
+    assert runs.last_success(db) == runs.parse("2026-11-20 08:35:00").timestamp()
+    rid = runs.start(db, "cli")
+    runs.source(db, rid, "x", count=1)
+    assert runs.finish(db, rid) == "success"
+    old = db.one("SELECT kept, new_cels, llm_calls, llm_cost FROM runs WHERE id = 1")
+    assert tuple(old) == (3, 1, 4, 0.0123)  # the old row is as it was
+
+
+@pytest.mark.usefixtures("quiet")
+def test_sweep_writes_its_counters(env):
+    s, db = env
+    rid = sweep.run(db, s, notify_on=False, llm=LLM("", "", "claude"))
+    row = db.one("SELECT * FROM runs WHERE id = ?", rid)
+    assert (row["status"], row["listings"], row["trigger"]) == ("partial", 2, "schedule")
+    assert (row["kept"], row["new_cels"], row["llm_calls"], row["llm_cost"]) == (0, 0, 0, 0)
+    assert row["finished"] and runs.parse(row["finished"])
+    b = db.one("SELECT * FROM run_sources WHERE run_id = ? AND name = 'b'", rid)
+    assert (b["count"], b["error"], b["partial"]) == (None, "Timeout", 0)
+    llm = LLM("", "", "claude")
+    llm.usage.calls, llm.usage.cost = 5, 0.25
+    rid = sweep.run(db, s, notify_on=False, llm=llm)
+    row = db.one("SELECT llm_calls, llm_cost FROM runs WHERE id = ?", rid)
+    assert (row["llm_calls"], row["llm_cost"]) == (5, 0.25)
+
+
+@pytest.mark.usefixtures("quiet")
+def test_a_sweep_is_refused_while_another_holds_the_lock(env):
+    s, db = env
+    with runs.only(db) as mine:
+        assert mine
+        assert sweep.run(db, s, notify_on=False, llm=LLM("", "", "claude")) == 0
+    assert db.one("SELECT COUNT(*) n FROM runs")["n"] == 0
+    assert sweep.run(db, s, notify_on=False, llm=LLM("", "", "claude")) > 0
+    assert not sweep.BUSY.is_set()  # cleared when it ends
+
+
+@pytest.mark.usefixtures("quiet")
+def test_the_lock_holds_against_another_process(env):
+    s, db = env
+    code = """
+import sys, time
+from fieldkit import runs
+from sakuga.db import DB
+
+db = DB(sys.argv[1])
+with runs.only(db):
+    print("held", flush=True)
+    time.sleep(30)
+"""
+    with subprocess.Popen(
+        [sys.executable, "-c", code, str(s.db_path)], stdout=subprocess.PIPE, text=True
+    ) as p:
+        assert p.stdout.readline().strip() == "held"
+        try:
+            assert runs.busy(db)
+            assert sweep.run(db, s, notify_on=False, llm=LLM("", "", "claude")) == 0
+        finally:
+            p.kill()
+
+
+def test_a_restart_marks_the_cut_off_sweep(env):
+    s, db = env
+    db.run("INSERT INTO runs (started, status) VALUES ('2026-11-20 08:00:00', 'running')")
+    DB(s.db_path)  # the next start
+    row = db.one("SELECT status, finished FROM runs")
+    assert (row["status"], row["finished"]) == ("interrupted", "2026-11-20 08:00:00")
+
+
+def test_opening_the_database_leaves_a_live_sweep_alone(env):
+    s, db = env
+    with runs.only(db):  # a sweep alive in another holder
+        db.run("INSERT INTO runs (started, status) VALUES ('2026-11-20 08:00:00', 'running')")
+        DB(s.db_path)  # a command run by hand opens the same file
+        assert db.one("SELECT status FROM runs")["status"] == "running"
+    DB(s.db_path)
+    assert db.one("SELECT status FROM runs")["status"] == "interrupted"
+
+
+def test_pages_show_this_process_sweeping(env):
+    s, db = env
+    c = TestClient(create_app(s, db))
+    assert "Sweeping now" not in c.get("/log").text
+    sweep.BUSY.set()
+    try:
+        assert "Sweeping now" in c.get("/log").text
+    finally:
+        sweep.BUSY.clear()

@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from fieldkit import notify
+from fieldkit import notify, runs
 
 from . import catalog, ebay, filters, images, mail, sources
 from .config import Settings
@@ -23,7 +23,8 @@ from .llm import LLM
 from .sources import UA, Raw, jobs, mercari_available, more_photos
 
 log = logging.getLogger(__name__)
-LOCK = threading.Lock()
+# This process is sweeping: what the pages show. The sweep lock itself is runs.only's file lock.
+BUSY = threading.Event()
 # The digest runs on its own scheduler thread: one lock covers choosing, sending and marking, so a
 # GAINAX cel cannot go out both instantly and in the digest.
 NOTIFY_LOCK = threading.Lock()
@@ -84,15 +85,14 @@ def collect(
                     err = ""
                     if not getattr(got, "complete", True):
                         partial.add(family)
-                db.run(
-                    "INSERT OR REPLACE INTO run_sources (run_id, name, count, error, seconds, partial)"
-                    " VALUES (?,?,?,?,?,?)",
+                runs.source(
+                    db,
                     run_id,
                     name,
-                    None if got is None else len(got),
-                    err or None,
-                    round(time.monotonic() - started, 1),
-                    int(got is not None and not getattr(got, "complete", True)),
+                    count=None if got is None else len(got),
+                    error=err or None,
+                    seconds=time.monotonic() - started,
+                    partial=got is not None and not getattr(got, "complete", True),
                 )
             gather_photos(page, db, raws)
             for url in check or []:
@@ -750,15 +750,22 @@ def run(
     db: DB, s: Settings, trigger: str = "schedule", notify_on: bool = True, llm: LLM | None = None
 ) -> int:
     """One sweep. Returns the run id, or 0 when another sweep is already running."""
-    # Released in the finally below; a with-block cannot skip when the lock is already held.
-    acquired = LOCK.acquire(blocking=False)  # pylint: disable=consider-using-with
-    if not acquired:
-        log.info("sweep already running; skipped")
-        return 0
+    with runs.only(db) as mine:  # a file lock: holds against a command run by hand too
+        if not mine:
+            log.info("sweep already running; skipped")
+            return 0
+        BUSY.set()
+        try:
+            return _sweep(db, s, trigger, notify_on, llm)
+        finally:
+            BUSY.clear()
+
+
+def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) -> int:
     model = llm or LLM(s.llm_url, s.llm_key, s.llm_model)
     run_id = 0
     try:
-        run_id = db.run("INSERT INTO runs (started, trigger) VALUES (?, ?)", now(), trigger)
+        run_id = runs.start(db, trigger)
         raws, failed, partial, checked = collect(s, db, run_id, to_check(db))
         row = db.one(
             "SELECT COUNT(*) n FROM run_sources WHERE run_id = ? AND count IS NOT NULL", run_id
@@ -788,7 +795,6 @@ def run(
         unsearched = set(ALL_SOURCES) - families
         retire(db, got["seen"], failed | unsearched, partial, checked)
         alerts = instant(db, s) if notify_on else []
-        status = "failed" if ok_jobs == 0 else ("partial" if failed else "success")
         if baseline and ok_jobs:
             db.put("baselined", True)
         # As the whole catalogue always has: a source is baselined by its first sweep with any read.
@@ -819,18 +825,14 @@ def run(
         if done_f or db.get("baselined_franchises", None) is None:
             db.put("baselined_franchises", sorted(set(known_f) | done_f))
         db.run(
-            "UPDATE runs SET finished=?, status=?, listings=?, kept=?, new_cels=?, llm_calls=?, llm_cost=?,"
-            " alerts=? WHERE id=?",
-            now(),
-            status,
-            len(raws),
+            "UPDATE runs SET kept=?, new_cels=?, llm_calls=?, llm_cost=? WHERE id=?",
             got["kept"],
             len(got["new_cels"]),
             model.usage.calls,
             round(model.usage.cost, 4),
-            "; ".join(alerts),
             run_id,
         )
+        status = runs.finish(db, run_id, alerts="; ".join(alerts))
         log.info(
             "sweep %d %s: %d listings, %d kept, %d new cels, %d LLM calls",
             run_id,
@@ -842,14 +844,7 @@ def run(
         )
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.exception("sweep %d crashed", run_id)
-        db.run(
-            "UPDATE runs SET finished=?, status='failed', error=? WHERE id=?",
-            now(),
-            f"{type(e).__name__}: {e}"[:500],
-            run_id,
-        )
-    finally:
-        LOCK.release()
+        runs.finish(db, run_id, status="failed", error=f"{type(e).__name__}: {e}"[:500])
     return run_id
 
 

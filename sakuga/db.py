@@ -10,9 +10,10 @@ import sqlite3
 from pathlib import Path
 
 from fieldkit import db as fkdb
+from fieldkit import runs
 from fieldkit.db import add_column, columns
 
-SCHEMA = """
+SCHEMA = runs.SCHEMA + """
 CREATE TABLE IF NOT EXISTS cels (
     id INTEGER PRIMARY KEY,
     franchise TEXT NOT NULL,
@@ -75,28 +76,6 @@ CREATE TABLE IF NOT EXISTS same (
     same INTEGER NOT NULL,
     PRIMARY KEY (a, b)
 );
-CREATE TABLE IF NOT EXISTS runs (
-    id INTEGER PRIMARY KEY,
-    started TEXT NOT NULL,
-    finished TEXT,
-    status TEXT NOT NULL DEFAULT 'running',
-    trigger TEXT NOT NULL DEFAULT 'schedule',
-    listings INTEGER NOT NULL DEFAULT 0,
-    kept INTEGER NOT NULL DEFAULT 0,
-    new_cels INTEGER NOT NULL DEFAULT 0,
-    llm_calls INTEGER NOT NULL DEFAULT 0,
-    llm_cost REAL NOT NULL DEFAULT 0,
-    alerts TEXT NOT NULL DEFAULT '',
-    error TEXT
-);
-CREATE TABLE IF NOT EXISTS run_sources (
-    run_id INTEGER NOT NULL,
-    name TEXT NOT NULL,
-    count INTEGER,
-    error TEXT,
-    seconds REAL NOT NULL DEFAULT 0,
-    PRIMARY KEY (run_id, name)
-);
 CREATE TABLE IF NOT EXISTS digests (
     id INTEGER PRIMARY KEY,
     created TEXT NOT NULL,
@@ -130,11 +109,18 @@ def migrate(c: sqlite3.Connection) -> None:
     add_column(c, "listings", "photos_done", "INTEGER NOT NULL DEFAULT 0")  # all photos stored
     # franchise from a Yahoo category alone: the LLM must agree
     add_column(c, "listings", "hinted", "INTEGER NOT NULL DEFAULT 0")
+    # The app's own counters beside the ledger's columns.
+    add_column(c, "runs", "kept", "INTEGER NOT NULL DEFAULT 0")
+    add_column(c, "runs", "new_cels", "INTEGER NOT NULL DEFAULT 0")
+    add_column(c, "runs", "llm_calls", "INTEGER NOT NULL DEFAULT 0")
+    add_column(c, "runs", "llm_cost", "REAL NOT NULL DEFAULT 0")
     add_column(c, "run_sources", "partial", "INTEGER NOT NULL DEFAULT 0")  # hit its page cap
-    # A sweep cut off by a restart never finishes; mark it so pages stop saying "Sweeping".
-    c.execute("UPDATE runs SET status = 'interrupted', finished = started WHERE status = 'running'")
 
 
 class DB(fkdb.DB):
     def __init__(self, path: Path):
         super().__init__(path, SCHEMA, migrate)
+        # A sweep a restart cut off never finishes; mark it so pages stop saying "Sweeping".
+        # Taking the lock first leaves a sweep alive in another process alone.
+        with runs.only(self):
+            pass
