@@ -64,7 +64,7 @@ RUNS = {
 def served(request, tmp_path, monkeypatch):
     monkeypatch.setenv("SAKUGA_DATA", str(tmp_path))
     s = config.load()
-    db = DB(s.db_path)
+    db = DB(s.common.db_path)
     for status, fin, listings in RUNS[request.param]:
         db.run(
             "INSERT INTO runs (started, finished, status, listings) VALUES (?, ?, ?, ?)",
@@ -93,4 +93,4 @@ def test_metrics_are_byte_for_byte_the_old_text(served):
 def test_health_body_is_unchanged(served):
     _, c, s = served
     r = c.get("/health")
-    assert (r.status_code, r.json()) == (200, {"ok": True, "version": s.version})
+    assert (r.status_code, r.json()) == (200, {"ok": True, "version": s.common.version})

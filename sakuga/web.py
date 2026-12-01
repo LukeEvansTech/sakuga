@@ -113,7 +113,7 @@ def cel_view(db: DB, row) -> dict:
 
 
 def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False) -> FastAPI:
-    db = db or DB(s.db_path)
+    db = db or DB(s.common.db_path)
     app = FastAPI(title="sakuga", docs_url=None, redoc_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     tpl = Jinja2Templates(directory=HERE / "templates")
@@ -131,14 +131,14 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         return gbp(yen_v / (rate["v"] or FALLBACK_RATE))
 
     tpl.env.filters.update(
-        yen=yen, gbp=gbp, in_gbp=in_gbp, ago=ago, local=lambda v: local_time(v, s.timezone)
+        yen=yen, gbp=gbp, in_gbp=in_gbp, ago=ago, local=lambda v: local_time(v, s.common.timezone)
     )
     tpl.env.globals.update(
-        version=s.version,
+        version=s.common.version,
         franchises=FRANCHISES,
         schedule=s.schedule,
         digest_schedule=s.digest_schedule,
-        tz=s.timezone,
+        tz=s.common.timezone,
     )
 
     @app.middleware("http")
@@ -293,7 +293,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             runs=runs,
             digests=digests,
             spend=spend,
-            mail_on=s.mail_on,
+            mail_on=s.common.mail_on,
             mail_result=db.get(mail.LAST_RESULT, ""),
             mail_sent=bool(db.get(mail.LAST_HTML, "")),
         )
@@ -339,16 +339,16 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
     metrics.mount(
         app,
         "sakuga",
-        s.version,
+        s.common.version,
         lambda: runs.last_success(db),
         gauges,
         what="Finish time of the last sweep that read listings.",
     )
 
     if start_scheduler:
-        scheduler.start(s.schedule, s.timezone, lambda: sweep.run(db, s), "sweep")
-        scheduler.start(s.digest_schedule, s.timezone, lambda: sweep.digest(db, s), "digest")
-        if scheduler.missed(s.schedule, s.timezone, runs.last_started(db)):
+        scheduler.start(s.schedule, s.common.timezone, lambda: sweep.run(db, s), "sweep")
+        scheduler.start(s.digest_schedule, s.common.timezone, lambda: sweep.digest(db, s), "digest")
+        if scheduler.missed(s.schedule, s.common.timezone, runs.last_started(db)):
             # A fresh volume, or a restart that cost the last scheduled sweep: run it now.
             threading.Thread(target=sweep.run, args=(db, s, "start"), daemon=True).start()
     return app

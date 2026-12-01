@@ -739,7 +739,9 @@ def _instant(db: DB, s: Settings) -> list[str]:
         price = price_text(lst["yen"], lst["gbp"]) if lst else ""
         title = f"GAINAX limited cel: {price}"
         body = f"{cel['title_en'] or cel['title_jp'][:120]}\n{cel['notes']}\n{lst['source'] if lst else ''}"
-        r = notify.send(s.apprise_urls, title, body.strip(), s.link(f"/cel/{cel_id}"), "Open cel")
+        r = notify.send(
+            s.common.apprise_urls, title, body.strip(), s.common.link(f"/cel/{cel_id}"), "Open cel"
+        )
         if r == "sent":  # marked only after the send succeeded
             db.run("UPDATE cels SET instant_sent = ? WHERE id = ?", now(), cel_id)
         out.append(f"cel {cel_id}: {r}")
@@ -762,7 +764,7 @@ def run(
 
 
 def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) -> int:
-    model = llm or LLM(s.llm_url, s.llm_key, s.llm_model)
+    model = llm or LLM(s.common.llm_url, s.common.llm_key, s.common.llm_model)
     run_id = 0
     try:
         run_id = runs.start(db, trigger)
@@ -902,7 +904,9 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
     n = len(cels)
     title = f"{n} new cel{'s' if n != 1 else ''} today"
     push = (
-        notify.send(s.apprise_urls, title, "\n".join(lines), s.link("/today"), "See them")
+        notify.send(
+            s.common.apprise_urls, title, "\n".join(lines), s.common.link("/today"), "See them"
+        )
         if notify_on
         else "off"
     )

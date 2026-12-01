@@ -145,13 +145,15 @@ def _thumb(path: Path) -> bytes | None:
 def render(s: Settings, g: dict, img) -> tuple[str, str]:
     """(html, plain text). ``img(cel)`` returns the photo's src, or '' for none."""
     title = subject(g)
-    html = ENV.get_template("digest_email.html").render(g=g, img=img, link=s.link, title=title)
+    html = ENV.get_template("digest_email.html").render(
+        g=g, img=img, link=s.common.link, title=title
+    )
     lines = [title, ""]
     for c in g["cels"]:
         price = f"¥{c['yen']:,}" if c["yen"] else (f"£{c['gbp']:,.0f}" if c["gbp"] else "")
-        url = s.link(f"/cel/{c['id']}")
+        url = s.common.link(f"/cel/{c['id']}")
         lines.append(f"{c['code']}  {c['title']}  {price}  {url}")
-    lines += ["", health_text(g), "", s.link("/today")]
+    lines += ["", health_text(g), "", s.common.link("/today")]
     return html, "\n".join(lines)
 
 
@@ -177,10 +179,10 @@ def send(s: Settings, g: dict) -> str:
     html, text = render(s, g, lambda c: f"cid:{cids[c['image']][0]}" if c["image"] in cids else "")
     msg = EmailMessage()
     msg["Subject"] = subject(g)
-    msg["From"] = formataddr(("Sakuga", s.mail_from))
-    msg["To"] = s.digest_to
+    msg["From"] = formataddr(("Sakuga", s.common.mail_from))
+    msg["To"] = s.common.mail_to
     msg["Date"] = formatdate(localtime=True)
-    msg["Message-ID"] = make_msgid(domain=s.mail_from.rpartition("@")[2] or "sakuga")
+    msg["Message-ID"] = make_msgid(domain=s.common.mail_from.rpartition("@")[2] or "sakuga")
     msg.set_content(text)
     msg.add_alternative(html, subtype="html")
     body = msg.get_body(("html",))
@@ -188,7 +190,7 @@ def send(s: Settings, g: dict) -> str:
         if isinstance(body, EmailMessage):
             body.add_related(data, "image", "jpeg", cid=f"<{cid}>", disposition="inline")
     try:
-        with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=60) as smtp:
+        with smtplib.SMTP(s.common.smtp_host, s.common.smtp_port, timeout=60) as smtp:
             smtp.ehlo()
             if smtp.has_extn("starttls"):
                 smtp.starttls(context=ssl.create_default_context())
@@ -205,11 +207,11 @@ def send(s: Settings, g: dict) -> str:
 def run(db: DB, s: Settings) -> tuple[str, list[int]]:
     """Gather, send, and mark what it carried only when the email went. Off when unconfigured.
     Returns the result and the ids of the cels the email delivered."""
-    if not s.mail_on:
+    if not s.common.mail_on:
         return "off", []
     from zoneinfo import ZoneInfo  # pylint: disable=import-outside-toplevel
 
-    g = gather(db, dt.datetime.now(ZoneInfo(s.timezone)))
+    g = gather(db, dt.datetime.now(ZoneInfo(s.common.timezone)))
     res = send(s, g)
     if res == "sent":
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
@@ -218,7 +220,7 @@ def run(db: DB, s: Settings) -> tuple[str, list[int]]:
                 "UPDATE cels SET mailed = ? WHERE id = ?", [(stamp, c["id"]) for c in g["cels"]]
             )
         db.put(LAST_RUN, g["last_run"])
-        web = render(s, g, lambda c: s.link(f"/img/{c['image']}") if c["image"] else "")[0]
+        web = render(s, g, lambda c: s.common.link(f"/img/{c['image']}") if c["image"] else "")[0]
         db.put(LAST_HTML, web)
     db.put(LAST_RESULT, f"{dt.datetime.now().isoformat(timespec='minutes')} {res}")
     log.info("digest email of %d cels: %s", len(g["cels"]), res)
