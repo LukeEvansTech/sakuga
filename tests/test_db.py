@@ -15,6 +15,10 @@ MIGRATED = [
     ("listings", "photos_done"),
     ("listings", "hinted"),
     ("run_sources", "partial"),
+    ("runs", "kept"),
+    ("runs", "new_cels"),
+    ("runs", "llm_calls"),
+    ("runs", "llm_cost"),
 ]
 
 

@@ -14,7 +14,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from fieldkit import scheduler
+from fieldkit import runs, scheduler
 
 from . import mail, sweep
 from .config import Settings
@@ -153,7 +153,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
 
     def page(request: Request, name: str, nav: str, **ctx) -> HTMLResponse:
         last = db.one("SELECT * FROM runs WHERE status != 'running' ORDER BY id DESC LIMIT 1")
-        running = sweep.LOCK.locked()
+        running = sweep.BUSY.is_set()
         return tpl.TemplateResponse(
             request, name, {"nav": nav, "last_run": last, "running": running, **ctx}
         )
@@ -307,7 +307,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
 
     @app.post("/sweep")
     def sweep_now():
-        if sweep.LOCK.locked():
+        if sweep.BUSY.is_set():
             return RedirectResponse("/log", status_code=303)
         threading.Thread(
             target=sweep.run, args=(db, s), kwargs={"trigger": "manual"}, daemon=True
@@ -331,19 +331,15 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
     @app.get("/metrics", response_class=PlainTextResponse)
     def metrics():
         """A sweep counts only when it read something; a run that searched nothing is not a success."""
-        ok = db.one(
-            "SELECT finished FROM runs WHERE status IN ('success','partial') AND listings > 0"
-            " ORDER BY id DESC LIMIT 1"
-        )
         last = db.one("SELECT status FROM runs WHERE status != 'running' ORDER BY id DESC LIMIT 1")
         cels = db.one(
             "SELECT COUNT(*) n, COALESCE(SUM(available),0) a FROM cels WHERE rejected = 0"
         )
-        t = parse_ts(ok["finished"]) if ok else None
+        t = runs.last_success(db)
         lines = [
             "# HELP sakuga_last_success_timestamp_seconds Finish time of the last sweep that read listings.",
             "# TYPE sakuga_last_success_timestamp_seconds gauge",
-            f"sakuga_last_success_timestamp_seconds {t.timestamp() if t else 0:.0f}",
+            f"sakuga_last_success_timestamp_seconds {t:.0f}",
             "# TYPE sakuga_last_run_failed gauge",
             f"sakuga_last_run_failed {1 if last and last['status'] == 'failed' else 0}",
             "# TYPE sakuga_cels gauge",
@@ -356,4 +352,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
     if start_scheduler:
         scheduler.start(s.schedule, s.timezone, lambda: sweep.run(db, s), "sweep")
         scheduler.start(s.digest_schedule, s.timezone, lambda: sweep.digest(db, s), "digest")
+        if scheduler.missed(s.schedule, s.timezone, runs.last_started(db)):
+            # A fresh volume, or a restart that cost the last scheduled sweep: run it now.
+            threading.Thread(target=sweep.run, args=(db, s, "start"), daemon=True).start()
     return app
