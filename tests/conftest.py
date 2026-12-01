@@ -14,7 +14,7 @@ T = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).strftime("%Y-%m-%
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("SAKUGA_DATA", str(tmp_path))
     s = config.load()
-    db = DB(s.db_path)
+    db = DB(s.common.db_path)
     for cel_id, baseline in ((1, 1), (2, 0), (3, 0)):
         db.run(
             "INSERT INTO cels (id, franchise, kind, title_en, title_jp, baseline, first_seen, last_seen)"

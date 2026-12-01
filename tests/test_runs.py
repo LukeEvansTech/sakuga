@@ -99,8 +99,8 @@ def quiet(monkeypatch):
 def test_old_volume_opens_reads_and_writes(tmp_path, monkeypatch):
     monkeypatch.setenv("SAKUGA_DATA", str(tmp_path))
     s = config.load()
-    old_volume(s.db_path)
-    db = DB(s.db_path)
+    old_volume(s.common.db_path)
+    db = DB(s.common.db_path)
     c = TestClient(create_app(s, db))
     assert c.get("/log").status_code == 200  # reads the old stamps
     assert c.get("/metrics").text == OLD_METRICS  # byte for byte what the old code served
@@ -155,7 +155,7 @@ with runs.only(db):
     time.sleep(30)
 """
     with subprocess.Popen(
-        [sys.executable, "-c", code, str(s.db_path)], stdout=subprocess.PIPE, text=True
+        [sys.executable, "-c", code, str(s.common.db_path)], stdout=subprocess.PIPE, text=True
     ) as p:
         assert p.stdout.readline().strip() == "held"
         try:
@@ -168,7 +168,7 @@ with runs.only(db):
 def test_a_restart_marks_the_cut_off_sweep(env):
     s, db = env
     db.run("INSERT INTO runs (started, status) VALUES ('2026-11-20 08:00:00', 'running')")
-    DB(s.db_path)  # the next start
+    DB(s.common.db_path)  # the next start
     row = db.one("SELECT status, finished FROM runs")
     assert (row["status"], row["finished"]) == ("interrupted", "2026-11-20 08:00:00")
 
@@ -177,9 +177,9 @@ def test_opening_the_database_leaves_a_live_sweep_alone(env):
     s, db = env
     with runs.only(db):  # a sweep alive in another holder
         db.run("INSERT INTO runs (started, status) VALUES ('2026-11-20 08:00:00', 'running')")
-        DB(s.db_path)  # a command run by hand opens the same file
+        DB(s.common.db_path)  # a command run by hand opens the same file
         assert db.one("SELECT status FROM runs")["status"] == "running"
-    DB(s.db_path)
+    DB(s.common.db_path)
     assert db.one("SELECT status FROM runs")["status"] == "interrupted"
 
 

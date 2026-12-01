@@ -6,7 +6,7 @@ import datetime as dt
 import pytest
 from fastapi.testclient import TestClient
 from fieldkit import notify
-from sakuga import sweep
+from sakuga import config, sweep
 from sakuga.db import DB
 from sakuga.llm import LLM
 from sakuga.sources import Raw
@@ -50,7 +50,9 @@ def test_cross_site_post_refused(env):
 
 def test_digest_marks_cels_only_after_send(env, monkeypatch):
     s, db = env
-    s = dataclasses.replace(s, apprise_urls="json://localhost")
+    s = dataclasses.replace(
+        s, common=dataclasses.replace(s.common, apprise_urls="json://localhost")
+    )
     monkeypatch.setattr(notify, "send", lambda *a, **k: "failed: down")
     assert sweep.digest(db, s).startswith("failed")
     assert len(sweep.pending(db)) == 2
@@ -130,7 +132,7 @@ def test_instant_alert_retries_and_skips_digest(env, monkeypatch):
 def test_interrupted_run_is_closed_on_start(env):
     s, db = env
     db.run("INSERT INTO runs (started, status) VALUES (?, 'running')", T)
-    db2 = DB(s.db_path)
+    db2 = DB(s.common.db_path)
     assert db2.one("SELECT status FROM runs")["status"] == "interrupted"
 
 
@@ -732,3 +734,21 @@ def test_pounds_under_every_yen_price(env):
     page = c.get("/cel/3").text
     assert '<span class="gbp">£600</span>' in page  # ¥120,000 at ¥200 a pound
     assert '<span class="gbp">£495</span>' in page  # Mercari ¥99,000
+
+
+def test_settings_read_the_deployed_variable_names(tmp_path, monkeypatch):
+    for k, v in {
+        "SAKUGA_DATA": str(tmp_path),
+        "SAKUGA_SMTP_HOST": "smtp.example.invalid",
+        "SAKUGA_MAIL_FROM": "a@example.invalid",
+        "SAKUGA_DIGEST_TO": "me@example.invalid",
+        "SAKUGA_PUBLIC_URL": "https://sakuga.example.invalid/",
+        "SAKUGA_DIGEST": "5 7 * * *",
+        "SAKUGA_TRIES": "5",
+    }.items():
+        monkeypatch.setenv(k, v)
+    s = config.load()
+    assert s.common.mail_to == "me@example.invalid"  # not SAKUGA_MAIL_TO
+    assert s.common.mail_on and s.common.link("/today").endswith(".invalid/today")
+    assert (s.digest_schedule, s.tries) == ("5 7 * * *", 5)
+    assert s.common.db_path == tmp_path / "sakuga.db" and s.img_dir.is_dir()

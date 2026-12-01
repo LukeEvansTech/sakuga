@@ -45,10 +45,13 @@ def mailed(env, monkeypatch):  # pylint: disable=redefined-outer-name
     s, db = env
     s = dataclasses.replace(
         s,
-        smtp_host="smtp.example.invalid",
-        mail_from="noreply@example.invalid",
-        digest_to="me@example.invalid",
-        public_url="https://sakuga.example.invalid",
+        common=dataclasses.replace(
+            s.common,
+            smtp_host="smtp.example.invalid",
+            mail_from="noreply@example.invalid",
+            mail_to="me@example.invalid",
+            public_url="https://sakuga.example.invalid",
+        ),
     )
     FakeSMTP.sent, FakeSMTP.fail = [], False
     monkeypatch.setattr(mail.smtplib, "SMTP", FakeSMTP)
@@ -57,7 +60,7 @@ def mailed(env, monkeypatch):  # pylint: disable=redefined-outer-name
 
 def test_off_until_configured(env):  # pylint: disable=redefined-outer-name
     s, db = env
-    assert not s.mail_on
+    assert not s.common.mail_on
     assert mail.run(db, s) == ("off", [])
     assert sweep.digest(db, s) == "off"  # no Pushover either: the cels stay pending
     assert len(sweep.pending(db)) == 2
@@ -111,7 +114,9 @@ def test_failed_email_keeps_its_start(mailed, monkeypatch):  # pylint: disable=r
     assert db.one("SELECT COUNT(*) n FROM cels WHERE mailed IS NOT NULL")["n"] == 0
 
     # Pushover delivers while the relay is down: the cels are digested, and still emailed later.
-    s2 = dataclasses.replace(s, apprise_urls="json://localhost")
+    s2 = dataclasses.replace(
+        s, common=dataclasses.replace(s.common, apprise_urls="json://localhost")
+    )
     monkeypatch.setattr(notify, "send", lambda *a, **k: "sent")
     assert sweep.digest(db, s2) == "sent"
     assert sweep.pending(db) == []
