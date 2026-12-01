@@ -6,14 +6,13 @@ artwork: relists and copies of the same cel on other sites join it, so it is ann
 
 from __future__ import annotations
 
-import json
 import sqlite3
-from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+
+from fieldkit import db as fkdb
+from fieldkit.db import add_column, columns
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cels (
     id INTEGER PRIMARY KEY,
     franchise TEXT NOT NULL,
@@ -107,86 +106,35 @@ CREATE TABLE IF NOT EXISTS digests (
 """
 
 
-class DB:
-    def __init__(self, path: Path):
-        self.path = path
-        with self.tx() as c:
-            c.executescript(SCHEMA)
-            cols = {r["name"] for r in c.execute("PRAGMA table_info(listings)")}
-            if "checked" not in cols:  # added after the first release of the schema
-                c.execute("ALTER TABLE listings ADD COLUMN checked TEXT")
-            cel_cols = {r["name"] for r in c.execute("PRAGMA table_info(cels)")}
-            if (
-                "rejected" not in cel_cols
-            ):  # hidden by a later LLM verdict; kept for its id and history
-                c.execute("ALTER TABLE cels ADD COLUMN rejected INTEGER NOT NULL DEFAULT 0")
-            if "mailed" not in cel_cols:  # when the daily email carried it
-                # One transaction: the column must never exist without its backfill, or the
-                # first email would announce what Pushover already did.
-                c.commit()
-                c.execute("BEGIN")
-                c.execute("ALTER TABLE cels ADD COLUMN mailed TEXT")
-                c.execute(
-                    "UPDATE cels SET mailed = 'before email'"
-                    " WHERE digest_id IS NOT NULL OR instant_sent IS NOT NULL"
-                )
-                c.execute("COMMIT")
-            if "asked" not in cols:  # when backfill last asked the LLM about this listing
-                c.execute("ALTER TABLE listings ADD COLUMN asked TEXT")
-            if "photos" not in cols:  # further photo files stored so far (JSON list)
-                c.execute("ALTER TABLE listings ADD COLUMN photos TEXT")
-            if "recheck" not in cols:  # new photos arrived after the LLM's verdict: ask again
-                c.execute("ALTER TABLE listings ADD COLUMN recheck INTEGER NOT NULL DEFAULT 0")
-            if "photos_tried" not in cols:  # when an item page was last opened for its photos
-                c.execute("ALTER TABLE listings ADD COLUMN photos_tried TEXT")
-            if "photos_done" not in cols:  # every further photo stored, or gone for good
-                c.execute("ALTER TABLE listings ADD COLUMN photos_done INTEGER NOT NULL DEFAULT 0")
-            if "hinted" not in cols:  # franchise from a Yahoo category alone: the LLM must agree
-                c.execute("ALTER TABLE listings ADD COLUMN hinted INTEGER NOT NULL DEFAULT 0")
-            rs_cols = {r["name"] for r in c.execute("PRAGMA table_info(run_sources)")}
-            if "partial" not in rs_cols:  # the search stopped at its page cap
-                c.execute("ALTER TABLE run_sources ADD COLUMN partial INTEGER NOT NULL DEFAULT 0")
-            # A sweep cut off by a restart never finishes; mark it so pages stop saying "Sweeping".
-            c.execute(
-                "UPDATE runs SET status = 'interrupted', finished = started WHERE status = 'running'"
-            )
-
-    @contextmanager
-    def tx(self) -> Iterator[sqlite3.Connection]:
-        c = sqlite3.connect(self.path, timeout=30)
-        c.row_factory = sqlite3.Row
-        c.execute("PRAGMA journal_mode=WAL")
-        c.execute("PRAGMA foreign_keys=ON")
-        try:
-            yield c
-            c.commit()
-        except BaseException:
-            c.rollback()
-            raise
-        finally:
-            c.close()
-
-    def all(self, sql: str, *args: Any) -> list[sqlite3.Row]:
-        with self.tx() as c:
-            return c.execute(sql, args).fetchall()
-
-    def one(self, sql: str, *args: Any) -> sqlite3.Row | None:
-        with self.tx() as c:
-            return c.execute(sql, args).fetchone()
-
-    def run(self, sql: str, *args: Any) -> int:
-        with self.tx() as c:
-            cur = c.execute(sql, args)
-            return int(cur.lastrowid or 0)
-
-    def get(self, key: str, default: Any) -> Any:
-        row = self.one("SELECT value FROM kv WHERE key = ?", key)
-        return json.loads(row["value"]) if row else default
-
-    def put(self, key: str, value: Any) -> None:
-        self.run(
-            "INSERT INTO kv (key, value) VALUES (?, ?) "
-            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            key,
-            json.dumps(value),
+def migrate(c: sqlite3.Connection) -> None:
+    """Columns added after the first release of the schema, and the one backfill."""
+    cels = columns(c, "cels")
+    add_column(c, "listings", "checked", "TEXT")
+    # hidden by a later LLM verdict; kept for its id and history
+    add_column(c, "cels", "rejected", "INTEGER NOT NULL DEFAULT 0")
+    if "mailed" not in cels:  # when the daily email carried it
+        # One transaction: the column must never exist without its backfill, or the
+        # first email would announce what Pushover already did.
+        c.commit()
+        c.execute("BEGIN")
+        c.execute("ALTER TABLE cels ADD COLUMN mailed TEXT")
+        c.execute(
+            "UPDATE cels SET mailed = 'before email'"
+            " WHERE digest_id IS NOT NULL OR instant_sent IS NOT NULL"
         )
+        c.execute("COMMIT")
+    add_column(c, "listings", "asked", "TEXT")  # when backfill last asked the LLM
+    add_column(c, "listings", "photos", "TEXT")  # further photo files stored so far (JSON)
+    add_column(c, "listings", "recheck", "INTEGER NOT NULL DEFAULT 0")  # new photos: ask again
+    add_column(c, "listings", "photos_tried", "TEXT")  # item page last opened for photos
+    add_column(c, "listings", "photos_done", "INTEGER NOT NULL DEFAULT 0")  # all photos stored
+    # franchise from a Yahoo category alone: the LLM must agree
+    add_column(c, "listings", "hinted", "INTEGER NOT NULL DEFAULT 0")
+    add_column(c, "run_sources", "partial", "INTEGER NOT NULL DEFAULT 0")  # hit its page cap
+    # A sweep cut off by a restart never finishes; mark it so pages stop saying "Sweeping".
+    c.execute("UPDATE runs SET status = 'interrupted', finished = started WHERE status = 'running'")
+
+
+class DB(fkdb.DB):
+    def __init__(self, path: Path):
+        super().__init__(path, SCHEMA, migrate)
