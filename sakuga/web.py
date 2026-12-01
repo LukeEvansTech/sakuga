@@ -14,7 +14,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from fieldkit import runs, scheduler
+from fieldkit import metrics, runs, scheduler
 
 from . import mail, sweep
 from .config import Settings
@@ -324,30 +324,26 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             headers={"Cache-Control": "public, max-age=31536000, immutable"},
         )
 
-    @app.get("/health")
-    def health():
-        return {"ok": True, "version": s.version}
-
-    @app.get("/metrics", response_class=PlainTextResponse)
-    def metrics():
-        """A sweep counts only when it read something; a run that searched nothing is not a success."""
+    def gauges() -> dict:
         last = db.one("SELECT status FROM runs WHERE status != 'running' ORDER BY id DESC LIMIT 1")
         cels = db.one(
             "SELECT COUNT(*) n, COALESCE(SUM(available),0) a FROM cels WHERE rejected = 0"
         )
-        t = runs.last_success(db)
-        lines = [
-            "# HELP sakuga_last_success_timestamp_seconds Finish time of the last sweep that read listings.",
-            "# TYPE sakuga_last_success_timestamp_seconds gauge",
-            f"sakuga_last_success_timestamp_seconds {t:.0f}",
-            "# TYPE sakuga_last_run_failed gauge",
-            f"sakuga_last_run_failed {1 if last and last['status'] == 'failed' else 0}",
-            "# TYPE sakuga_cels gauge",
-            f"sakuga_cels {cels['n'] if cels else 0}",
-            "# TYPE sakuga_cels_available gauge",
-            f"sakuga_cels_available {cels['a'] if cels else 0}",
-        ]
-        return "\n".join(lines) + "\n"
+        return {
+            "last_run_failed": 1 if last and last["status"] == "failed" else 0,
+            "cels": cels["n"] if cels else 0,
+            "cels_available": cels["a"] if cels else 0,
+        }
+
+    # A sweep counts only when it read something; a run that searched nothing is not a success.
+    metrics.mount(
+        app,
+        "sakuga",
+        s.version,
+        lambda: runs.last_success(db),
+        gauges,
+        what="Finish time of the last sweep that read listings.",
+    )
 
     if start_scheduler:
         scheduler.start(s.schedule, s.timezone, lambda: sweep.run(db, s), "sweep")
