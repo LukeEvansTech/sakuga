@@ -20,9 +20,7 @@
       </select></label>
     <label class="field">Show
       <select class="input" name="show">
-        <option value="available" {{ 'selected' if f.show == 'available' }}>For sale</option>
-        <option value="gone" {{ 'selected' if f.show == 'gone' }}>No longer for sale</option>
-        <option value="all" {{ 'selected' if f.show == 'all' }}>Everything</option>
+        {% for k, v in shows.items() %}<option value="{{ k }}" {{ 'selected' if f.show == k }}>{{ v }}</option>{% endfor %}
       </select></label>
     <label class="field">Sort
       <select class="input" name="sort">

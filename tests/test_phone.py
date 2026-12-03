@@ -1,0 +1,290 @@
+"""The phone's JSON. ``tests/fixtures/phone/*.json`` are the exact answers to invented data; the
+phone app decodes copies of the same files."""
+
+import datetime as dt
+import json
+import os
+import threading
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sakuga import config, sweep, web
+from sakuga.db import DB
+from sakuga.web import create_app
+
+FIXTURES = Path(__file__).parent / "fixtures" / "phone"
+NOW = "2026-01-03 09:00:00"
+NEXT = dt.datetime(2026, 1, 3, 9, 30, tzinfo=dt.timezone.utc)
+IMG = "a1b2c3d4e5f6a1b2c3d4e5f6.jpg"
+IMG2 = "0123456789abcdef01234567.jpg"
+
+
+def fixture(name):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def cel(db, cel_id, franchise, kind, title, first, last, available=1, image="", **kw):
+    row = {
+        "id": cel_id,
+        "franchise": franchise,
+        "kind": kind,
+        "title_en": title,
+        "title_jp": kw.pop("title_jp", ""),
+        "image": image,
+        "first_seen": first,
+        "last_seen": last,
+        "available": available,
+        **kw,
+    }
+    db.run(
+        f"INSERT INTO cels ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", *row.values()
+    )
+
+
+def listing(db, lid, source, cel_id, yen, first, last, active=1, gbp=None, image="", **kw):
+    row = {
+        "id": lid,
+        "source": source,
+        "cel_id": cel_id,
+        "title": "Example listing",
+        "url": f"https://shop.example/item/{lid.split(':')[1]}",
+        "yen": yen,
+        "gbp": gbp,
+        "franchise": "eva",
+        "kind": "cel",
+        "image": image,
+        "first_seen": first,
+        "last_seen": last,
+        "active": active,
+        **kw,
+    }
+    db.run(
+        f"INSERT INTO listings ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+        *row.values(),
+    )
+
+
+def seed(db):
+    """Four invented cels on three invented days, one digest, two sweeps."""
+    cel(
+        db,
+        1,
+        "eva",
+        "cel",
+        "Example pilot in a hangar",
+        "2026-01-01 08:00:00",
+        NOW,
+        image=IMG,
+        title_jp="セル画　例",
+        notes="A production cel with its background; not a print.",
+        digest_id=1,
+    )
+    listing(
+        db,
+        "yahoo:x1",
+        "Yahoo",
+        1,
+        120000,
+        "2026-01-01 08:00:00",
+        NOW,
+        image=IMG,
+        info="auction · 3 bids",
+        auction=1,
+    )
+    listing(
+        db, "mercari:m1", "Mercari", 1, 150000, "2026-01-02 10:00:00", NOW, gbp=750.0, image=IMG2
+    )
+    db.run(
+        "INSERT INTO prices (listing_id, seen, yen) VALUES ('yahoo:x1', ?, 100000)",
+        "2026-01-01 08:00:00",
+    )
+    db.run(
+        "INSERT INTO prices (listing_id, seen, yen) VALUES ('yahoo:x1', ?, 120000)",
+        "2026-01-02 08:00:00",
+    )
+    cel(
+        db,
+        2,
+        "fma",
+        "genga",
+        "Example sketch of a brother",
+        "2026-01-01 09:00:00",
+        "2026-01-02 09:00:00",
+        available=0,
+        digest_id=1,
+    )
+    listing(
+        db,
+        "ebay:e2",
+        "eBay",
+        2,
+        None,
+        "2026-01-01 09:00:00",
+        "2026-01-02 09:00:00",
+        active=0,
+        gbp=40.0,
+    )
+    cel(db, 3, "eva", "cel", "Example cel of a red unit", "2026-01-03 07:00:00", NOW, gainax=1)
+    listing(db, "mandarake:s3", "Mandarake", 3, 30000, "2026-01-03 07:00:00", NOW)
+    cel(db, 4, "eva", "cel", "Example cel, hidden", "2026-01-03 07:00:00", NOW, rejected=1)
+    db.run(
+        "INSERT INTO digests (id, created, cels, result) VALUES (1, ?, 2, 'sent')",
+        "2026-01-02 08:00:00",
+    )
+    db.run(
+        "INSERT INTO runs (id, started, finished, status, trigger, listings, alerts)"
+        " VALUES (1, '2026-01-03 07:00:00', '2026-01-03 07:03:10', 'partial', 'schedule', 4, '')"
+    )
+    db.run(
+        "INSERT INTO run_sources (run_id, name, count, seconds) VALUES (1, 'Yahoo eva', 3, 12.5)"
+    )
+    db.run(
+        "INSERT INTO run_sources (run_id, name, count, error, seconds)"
+        " VALUES (1, 'Mercari eva', NULL, 'TimeoutError', 30.0)"
+    )
+
+
+@pytest.fixture
+def made(tmp_path, monkeypatch):
+    for name in list(os.environ):
+        if name.startswith(("SAKUGA_", "EBAY_")) or name in ("APPRISE_URLS", "APP_VERSION"):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("SAKUGA_DATA", str(tmp_path))
+    days = web.days_between
+    monkeypatch.setattr(web, "days_between", lambda a, b=None: days(a, b or NOW))
+    monkeypatch.setattr(web.scheduler, "start", lambda *a, **k: None)
+    monkeypatch.setattr(web.scheduler, "missed", lambda *a, **k: False)
+    monkeypatch.setattr(web.scheduler, "next_time", lambda *a: NEXT)
+    s = config.load()
+    db = DB(s.common.db_path)
+    seed(db)
+    return TestClient(create_app(s, db, start_scheduler=True)), db
+
+
+@pytest.mark.parametrize(
+    "path, name",
+    [
+        ("/api/v1/status", "status.json"),
+        ("/api/v1/runs", "runs.json"),
+        ("/api/v1/today", "today.json"),
+        ("/api/v1/filters", "filters.json"),
+        ("/api/v1/cels", "cels.json"),
+        ("/api/v1/cels?show=all&sort=price_desc&kind=genga", "cels-gone-genga.json"),
+        ("/api/v1/cels/1", "cel.json"),
+    ],
+)
+def test_answers_match_their_fixtures(made, path, name):
+    c, _ = made
+    r = c.get(path)
+    assert r.status_code == 200, r.text
+    assert r.json() == fixture(name)
+
+
+def test_the_catalogue_pages_in_the_same_order_as_the_page(made):
+    c, db = made
+    for i in range(5, 60):
+        cel(db, i, "eva", "cel", f"Example filler {i}", "2025-12-01 00:00:00", NOW)
+    one, two = c.get("/api/v1/cels").json(), c.get("/api/v1/cels?page=2").json()
+    assert (one["total"], one["pages"], len(one["items"]), len(two["items"])) == (57, 2, 50, 7)
+    ids = [x["id"] for x in one["items"] + two["items"]]
+    assert len(set(ids)) == 57
+    page = c.get("/catalogue").text
+    positions = [page.index(f'href="/cel/{i}"') for i in ids]
+    assert positions == sorted(positions)  # the phone's order is the page's
+    past = c.get("/api/v1/cels?page=9").json()
+    assert past["items"] == [] and past["pages"] == 2
+
+
+@pytest.mark.parametrize(
+    "path, error",
+    [
+        ("/api/v1/cels?page=0", "page must be a whole number from 1"),
+        ("/api/v1/cels?page=x", "page must be a whole number from 1"),
+        ("/api/v1/cels?franchise=nope", "franchise must be one of: "),
+        ("/api/v1/cels?source=Amazon", "source must be one of: Yahoo, Mercari, "),
+        ("/api/v1/cels?show=", "show must be one of: available, gone, all"),
+        ("/api/v1/cels?sort=cheapest", "sort must be one of: "),
+        ("/api/v1/runs?page=-1", "page must be a whole number from 1"),
+    ],
+)
+def test_a_bad_filter_or_page_is_a_400(made, path, error):
+    r = made[0].get(path)
+    assert r.status_code == 400 and r.json()["error"].startswith(error), r.text
+
+
+def test_an_empty_filter_is_all(made):
+    c, _ = made
+    assert c.get("/api/v1/cels?franchise=&source=&kind=").json() == fixture("cels.json")
+
+
+@pytest.mark.parametrize("cel_id", ["99", "4x", "١", "9" * 40])
+def test_an_unknown_cel_is_a_404(made, cel_id):
+    r = made[0].get(f"/api/v1/cels/{cel_id}")
+    assert r.status_code == 404 and r.json() == {"error": "No such cel."}
+
+
+def test_unknown_route_and_method_keep_the_error_shape(made):
+    c, _ = made
+    assert c.get("/api/v1/nothing").json() == {"error": "Not Found"}
+    r = c.get("/api/v1/sweep")
+    assert r.status_code == 405 and r.json() == {"error": "Method Not Allowed"}
+
+
+def test_sweep_now_starts_one_and_refuses_a_second(made, monkeypatch):
+    c, _ = made
+    inside, release = threading.Event(), threading.Event()
+
+    def slow(*_a):
+        inside.set()
+        release.wait(5)
+        return 1
+
+    monkeypatch.setattr(sweep, "_sweep", slow)
+    first = c.post("/api/v1/sweep")
+    assert first.status_code == 202 and first.json() == {"started": True}
+    assert inside.wait(5)
+    try:
+        assert c.get("/api/v1/status").json()["running"] is True
+        second = c.post("/api/v1/sweep")
+        assert second.status_code == 422
+        assert second.json() == fixture("refused.json")
+        assert c.post("/sweep", follow_redirects=False).status_code == 303  # the page's button
+    finally:
+        release.set()
+    for _ in range(250):
+        if not sweep.BUSY.is_set():
+            break
+        threading.Event().wait(0.02)
+    assert not sweep.BUSY.is_set()
+
+
+@pytest.mark.usefixtures("made")
+def test_no_secret_reaches_the_phone(monkeypatch, tmp_path):
+    monkeypatch.setenv("APPRISE_URLS", "pover://user-secret@token-secret")
+    monkeypatch.setenv("SAKUGA_LLM_KEY", "key-secret")
+    monkeypatch.setenv("EBAY_CLIENT_SECRET", "ebay-secret")
+    monkeypatch.setenv("SAKUGA_DATA", str(tmp_path / "other"))
+    s = config.load()
+    db = DB(s.common.db_path)
+    seed(db)
+    c = TestClient(create_app(s, db))
+    for path in (
+        "/api/v1/status",
+        "/api/v1/runs",
+        "/api/v1/today",
+        "/api/v1/filters",
+        "/api/v1/cels",
+        "/api/v1/cels/1",
+    ):
+        assert "secret" not in c.get(path).text, path
+
+
+def test_pictures_are_the_pages_own_image_route(made):
+    c, _ = made
+    s = config.load()
+    (s.img_dir / IMG).write_bytes(b"\xff\xd8 invented")
+    body = c.get("/api/v1/cels/1").json()
+    assert body["picture"] == f"/img/{IMG}"
+    assert body["photos"] == [f"/img/{IMG}", f"/img/{IMG2}"]
+    assert c.get(body["picture"]).content == b"\xff\xd8 invented"

@@ -748,19 +748,41 @@ def _instant(db: DB, s: Settings) -> list[str]:
     return out
 
 
-def run(
-    db: DB, s: Settings, trigger: str = "schedule", notify_on: bool = True, llm: LLM | None = None
+def run(  # pylint: disable=too-many-arguments
+    db: DB,
+    s: Settings,
+    trigger: str = "schedule",
+    notify_on: bool = True,
+    llm: LLM | None = None,
+    started: threading.Event | None = None,
 ) -> int:
-    """One sweep. Returns the run id, or 0 when another sweep is already running."""
+    """One sweep. Returns the run id, or 0 when another sweep is already running. ``started`` is
+    set once this sweep holds the lock."""
     with runs.only(db) as mine:  # a file lock: holds against a command run by hand too
         if not mine:
             log.info("sweep already running; skipped")
             return 0
         BUSY.set()
+        if started:
+            started.set()
         try:
             return _sweep(db, s, trigger, notify_on, llm)
         finally:
             BUSY.clear()
+
+
+def start(db: DB, s: Settings) -> bool:
+    """Sweep now, in the background, for Sweep now on the page or the phone. False when another
+    sweep holds the lock: the lock decides, so two presses at once start one sweep."""
+    started = threading.Event()
+    t = threading.Thread(
+        target=run, args=(db, s, "manual"), kwargs={"started": started}, daemon=True
+    )
+    t.start()
+    while not started.wait(0.02):
+        if not t.is_alive():
+            return started.is_set()
+    return True
 
 
 def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) -> int:
