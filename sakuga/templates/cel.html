@@ -12,11 +12,11 @@
 <section class="panel">
   <header><h2>Photos</h2><span class="muted num">{{ photos | length }}</span></header>
   {% if photos %}
-  <div class="pad"><div class="row">
+  <div class="pad"><ul class="grid grid-big">
     {% for p in photos %}
-    <figure><img src="/img/{{ p }}" alt="Photo {{ loop.index }} of {{ c.title }}" width="280"></figure>
+    <li class="cell"><a class="cell-link" href="/img/{{ p }}"><span class="ph tall"><img src="/img/{{ p }}" alt="Photo {{ loop.index }} of {{ c.title }}" loading="lazy" decoding="async"></span></a></li>
     {% endfor %}
-  </div></div>
+  </ul></div>
   {% else %}<div class="state"><p class="muted">No photo.</p></div>{% endif %}
 </section>
 

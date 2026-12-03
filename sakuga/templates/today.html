@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_cels.html" import table %}
+{% from "_cels.html" import grid %}
 {% block title %}Today · Sakuga{% endblock %}
 {% block main %}
 <header>
@@ -11,13 +11,13 @@
 {% endif %}
 
 {% if fresh %}
-{{ table(fresh, 'New cels', new=true) }}
+{{ grid(fresh, 'New cels', new=true) }}
 {% else %}
 <div class="panel"><div class="state"><h2>Nothing new</h2><p class="muted">Nothing new since {% if digest %}the digest{% else %}the first sweep{% endif %}. Every cel seen so far is in the <a href="/catalogue">Catalogue</a>.</p></div></div>
 {% endif %}
 
 {% if sent %}
 <h2>In the digest of {{ digest.created | local }} <span class="muted num">{{ sent | length }}</span></h2>
-{{ table(sent, 'In the last digest', new_if_for_sale=true) }}
+{{ grid(sent, 'In the last digest', new_if_for_sale=true) }}
 {% endif %}
 {% endblock %}
