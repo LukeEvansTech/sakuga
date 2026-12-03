@@ -7,4 +7,4 @@ pillow
 numpy
 apprise
 croniter
-fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.7.0
+fieldkit[web] @ git+https://github.com/LukeEvansTech/fieldkit@v0.11.0

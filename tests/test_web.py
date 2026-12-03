@@ -36,6 +36,51 @@ def test_pages_render(env):
     assert "sakuga_last_success_timestamp_seconds 0" in m and "sakuga_cels 3" in m
 
 
+def test_pages_use_the_shared_design_only(env):
+    s, db = env
+    db.run("UPDATE cels SET available = 0 WHERE id = 3")
+    c = TestClient(create_app(s, db))
+    for path in ("/today", "/catalogue?show=all", "/cel/3", "/log"):
+        page = c.get(path).text
+        assert 'data-app="sakuga"' in page and "/design/app.css" in page, path
+        assert "fonts.googleapis" not in page and "/static/app.css" not in page, path
+        assert "<script" not in page and "<hr" not in page, path
+        assert "· Sakuga</title>" in page, path
+    assert c.get("/design/app.css").status_code == 200
+    assert c.get("/static/app.css").status_code == 404
+    assert '<span class="badge ok">New</span>' in c.get("/today").text
+    assert '<span class="badge warn">Gone</span>' in c.get("/catalogue?show=all").text
+
+
+def test_empty_catalogue_keeps_the_filters_in_its_way_out(env):
+    s, db = env
+    page = TestClient(create_app(s, db)).get("/catalogue?franchise=eva&source=eBay").text
+    assert "No cels match" in page
+    assert "franchise=eva&amp;source=eBay&amp;" in page and "show=all" in page
+
+
+def test_a_failed_last_sweep_is_an_error_state_on_today(env):
+    s, db = env
+    db.run(
+        "INSERT INTO runs (started, finished, status, error) VALUES (?, ?, 'failed', 'no source read')",
+        T,
+        T,
+    )
+    page = TestClient(create_app(s, db)).get("/today").text
+    assert "The last sweep failed" in page and "no source read" in page
+
+
+def test_log_reloads_itself_only_while_sweeping(env):
+    s, db = env
+    c = TestClient(create_app(s, db))
+    assert 'http-equiv="refresh"' not in c.get("/log").text
+    sweep.BUSY.set()
+    try:
+        assert 'http-equiv="refresh"' in c.get("/log").text
+    finally:
+        sweep.BUSY.clear()
+
+
 def test_bad_cron_stops_the_app_at_start(env):
     s, db = env
     with pytest.raises(ValueError):
@@ -729,11 +774,11 @@ def test_pounds_under_every_yen_price(env):
     db.run("UPDATE listings SET gbp = 600 WHERE id = 'yahoo:a2'")  # the site's own figure: ¥200/£
     db.run("UPDATE listings SET gbp = NULL WHERE id = 'yahoo:a3'")  # none: converted at that rate
     c = TestClient(create_app(s, db))
-    assert '<span class="gbp">£600</span>' in c.get("/cel/2").text
+    assert "£600" in c.get("/cel/2").text
     assert "£600" in c.get("/today").text and "£600" in c.get("/catalogue").text
     page = c.get("/cel/3").text
-    assert '<span class="gbp">£600</span>' in page  # ¥120,000 at ¥200 a pound
-    assert '<span class="gbp">£495</span>' in page  # Mercari ¥99,000
+    assert "£600" in page  # ¥120,000 at ¥200 a pound
+    assert "£495" in page  # Mercari ¥99,000
 
 
 def test_settings_read_the_deployed_variable_names(tmp_path, monkeypatch):

@@ -14,7 +14,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from fieldkit import metrics, runs, scheduler
+from fieldkit import design, metrics, runs, scheduler
 
 from . import mail, sweep
 from .config import Settings
@@ -115,7 +115,8 @@ def cel_view(db: DB, row) -> dict:
 def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False) -> FastAPI:
     db = db or DB(s.common.db_path)
     app = FastAPI(title="sakuga", docs_url=None, redoc_url=None)
-    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")  # the manifest
+    design.mount(app)
     tpl = Jinja2Templates(directory=HERE / "templates")
     rate: dict[str, float | None] = {"v": FALLBACK_RATE, "at": None}  # None: read on first use
 
@@ -139,6 +140,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         schedule=s.schedule,
         digest_schedule=s.digest_schedule,
         tz=s.common.timezone,
+        sign_out_url=s.common.sign_out_url,
     )
 
     @app.middleware("http")

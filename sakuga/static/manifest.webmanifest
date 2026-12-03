@@ -3,11 +3,12 @@
   "short_name": "Sakuga",
   "description": "Japanese anime cel catalogue",
   "start_url": "/today",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#141414",
-  "theme_color": "#141414",
+  "background_color": "#0d1013",
+  "theme_color": "#0d1013",
   "icons": [
-    {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
-    {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+    { "src": "/design/icons/sakuga.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/design/icons/sakuga.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
 }
