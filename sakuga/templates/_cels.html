@@ -1,0 +1,28 @@
+{% macro code(c) -%}
+{{ {'Yahoo': 'Y', 'Mercari': 'M', 'Mandarake': 'S', 'Mandarake auction': 'A', 'eBay': 'E'}.get(c.best.source, '–') }}-{{ '%04d' % c.id }}
+{%- endmacro %}
+
+{% macro price(c) -%}
+{% if c.best.yen %}<span class="num">{{ c.best.yen | yen }}</span> <small class="muted num">{{ c.best.yen | in_gbp(c.best.gbp) }}</small>{% else %}<span class="num">{{ c.best.gbp | gbp or 'No price' }}</span>{% endif %}
+{%- endmacro %}
+
+{# new: every row is new to the catalogue; new_if_for_sale: the rows are a digest, new unless gone #}
+{% macro table(cels, label, new=false, new_if_for_sale=false) -%}
+<div class="panel"><div class="scroll" tabindex="0" role="region" aria-label="{{ label }}"><table class="wide-table">
+  <thead><tr><th>Cel</th><th class="r">Price</th><th>Listed</th><th>Sold on</th></tr></thead>
+  <tbody>
+  {% for c in cels %}
+  <tr>
+    <td><div class="item">
+      {% if c.image %}<img class="thumb" loading="lazy" src="/img/{{ c.image }}" alt="">{% else %}<span class="thumb" role="img" aria-label="No photo"></span>{% endif %}
+      <div><b><a href="/cel/{{ c.id }}">{{ c.title }}</a></b>
+      <small>{{ code(c) }} · {{ c.label }}{% if c.kind != 'cel' %} · {{ c.kind }}{% endif %}{% if c.gainax %} · GAINAX{% endif %}</small></div>
+    </div></td>
+    <td class="r" data-label="Price">{{ price(c) }}</td>
+    <td data-label="Listed">{% if new or (new_if_for_sale and c.available) %}<span class="badge ok">New</span>{% elif not c.available %}<span class="badge warn">Gone</span>{% else %}<span class="num">{{ c.days }}d</span>{% endif %}</td>
+    <td data-label="Sold on">{{ c.sources | join(', ') or '–' }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div></div>
+{%- endmacro %}

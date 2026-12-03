@@ -36,7 +36,7 @@ it once. Marketplace saved searches alert on every relist.
 
 - Pages: Today (new since the last digest, and the last digest), Catalogue (everything available),
   Cel (all photos and sightings, price history, notes), Log (each sweep and its sources).
-- Server-rendered FastAPI + Jinja, one CSS file; no client framework.
+- Server-rendered FastAPI + Jinja, the shared fieldkit design, no style sheet or script of its own.
 - Listing photos are stored by the app; their quality and crop vary by seller.
 - Titles are Japanese; the LLM supplies a short English title and notes, which can be missing.
 - GAINAX limited reproduction cels (numbered, from 100) are the one kind alerted instantly.
@@ -47,7 +47,7 @@ Real listings from live sweeps only. No testimonials, users or metrics beyond th
 
 ## Product Principles
 
-1. The artwork comes first: photos lead every view; words support them.
+1. The artwork comes first: every row carries its photo.
 2. New means new to the catalogue, never a relisting.
 3. One glance on a phone answers "anything worth opening today?".
 4. Say plainly when something failed or is unknown (a source down, no photo, no LLM notes).
