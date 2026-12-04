@@ -1,14 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Log · Sakuga{% endblock %}
+{% import "fieldkit_page.html" as fkp %}
+{% block title %}Log{% endblock %}
 {# no script: the page reloads itself while a sweep runs, so the log keeps moving #}
 {% block head %}{% if running %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block main %}
-<header class="pager-row">
+<header class="page-head">
   <h1>Log</h1>
   <form method="post" action="/sweep"><button class="btn primary" type="submit" {{ 'disabled' if running }}>{{ 'Sweeping…' if running else 'Sweep now' }}</button></form>
 </header>
 <div class="panel"><div class="pad"><dl class="facts">
-  <dt>Last sweep</dt><dd>{% if last_run %}{{ last_run.status | capitalize }}, <span class="num">{{ last_run.finished | local }}</span>{% else %}None yet{% endif %}</dd>
+  <dt>Last sweep</dt><dd>{% if last_run %}{{ fkp.run_badge(last_run.status) }} {{ fkp.when(last_run.finished) }}{% else %}None yet{% endif %}</dd>
   <dt>LLM, last 30 days</dt><dd class="num">{{ spend.n }} calls · ${{ '%.2f' % spend.c }}</dd>
   <dt>Schedule</dt><dd>Sweeps <code>{{ schedule }}</code> · digest <code>{{ digest_schedule }}</code> ({{ tz }})</dd>
   <dt>Digest email</dt><dd>{% if not mail_on %}Not set up{% elif mail_result %}{{ mail_result }}{% else %}Not sent yet{% endif %}{% if mail_sent %} · <a href="/digest/last">last one</a>{% endif %}</dd>
@@ -22,8 +23,8 @@
     <tbody>
     {% for r in runs %}
     <tr>
-      <td><span class="num">{{ r.started | local }}</span><br><small class="muted">{{ r.trigger }}</small></td>
-      <td data-label="Result"><span class="badge {{ 'ok' if r.status == 'success' else ('bad' if r.status == 'failed' else 'warn') }}">{{ r.status | capitalize }}</span>
+      <td>{{ fkp.when(r.started) }}<br><small class="muted">{{ r.trigger }}</small></td>
+      <td data-label="Result">{{ fkp.run_badge(r.status) }}
         {% if r.failed %}<br><small class="muted">{% for x in r.failed %}{{ x.name }}{{ ', ' if not loop.last }}{% endfor %} failed</small>{% endif %}
         {% if r.error %}<br><small class="muted">{{ r.error }}</small>{% endif %}
         {% if r.sources %}<details><summary><small class="muted">{{ r.sources | length }} searches</small></summary>
@@ -39,7 +40,7 @@
     </tbody>
   </table></div>
   {% else %}
-  <div class="state"><h2>No sweeps yet</h2><p class="muted">The first runs at the next scheduled time ({{ schedule }}), or press Sweep now.</p></div>
+  {{ fkp.empty("No sweeps yet", "The first runs at the next scheduled time (" ~ schedule ~ "), or press Sweep now.") }}
   {% endif %}
 </section>
 
@@ -48,7 +49,7 @@
   {% if digests %}
   {% for d in digests %}<div class="item"><div><b class="num">{{ d.created | local }}</b><p class="muted"><span class="num">{{ d.cels }}</span> cel{{ '' if d.cels == 1 else 's' }} · {{ d.result }}</p></div></div>{% endfor %}
   {% else %}
-  <div class="state"><h2>No digest sent yet</h2><p class="muted">It goes on its schedule ({{ digest_schedule }}) once anything new has appeared.</p></div>
+  {{ fkp.empty("No digest sent yet", "It goes on its schedule (" ~ digest_schedule ~ ") once anything new has appeared.") }}
   {% endif %}
 </section>
 {% endblock %}

@@ -24,7 +24,10 @@
           "seconds": 12.5,
           "partial": false
         }
-      ]
+      ],
+      "state_label": "Partial",
+      "tone": "warn",
+      "summary": "4 listings read, 1 of 2 sources failed."
     }
   ],
   "page": 1,

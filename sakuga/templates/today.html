@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_cels.html" import grid %}
-{% block title %}Today · Sakuga{% endblock %}
+{% import "fieldkit_page.html" as fkp %}
+{% block title %}Today{% endblock %}
 {% block main %}
 <header>
   <h1><span class="num">{{ fresh | length }}</span> new cel{{ '' if fresh | length == 1 else 's' }}</h1>
@@ -13,7 +14,7 @@
 {% if fresh %}
 {{ grid(fresh, 'New cels', new=true) }}
 {% else %}
-<div class="panel"><div class="state"><h2>Nothing new</h2><p class="muted">Nothing new since {% if digest %}the digest{% else %}the first sweep{% endif %}. Every cel seen so far is in the <a href="/catalogue">Catalogue</a>.</p></div></div>
+<div class="panel">{{ fkp.empty("Nothing new", "Nothing new since " ~ ("the digest" if digest else "the first sweep") ~ ". Every cel seen so far is in the Catalogue.", "Open the Catalogue", "/catalogue") }}</div>
 {% endif %}
 
 {% if sent %}

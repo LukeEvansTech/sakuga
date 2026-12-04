@@ -27,8 +27,40 @@
         "seconds": 12.5,
         "partial": false
       }
-    ]
+    ],
+    "state_label": "Partial",
+    "tone": "warn",
+    "summary": "4 listings read, 1 of 2 sources failed."
   },
   "last_success_at": "2026-01-03T07:03:10Z",
-  "next_run_at": "2026-01-03T09:30:00Z"
+  "next_run_at": "2026-01-03T09:30:00Z",
+  "title": "Last run partial",
+  "tone": "warn",
+  "note": null,
+  "lines": [
+    {
+      "label": "Last run",
+      "value": "Partial",
+      "at": "2026-01-03T07:03:10Z",
+      "tone": "warn"
+    },
+    {
+      "label": "Last success",
+      "value": null,
+      "at": "2026-01-03T07:03:10Z",
+      "tone": "plain"
+    },
+    {
+      "label": "Next run",
+      "value": null,
+      "at": "2026-01-03T09:30:00Z",
+      "tone": "plain"
+    },
+    {
+      "label": "Version",
+      "value": "0.0.0-dev",
+      "at": null,
+      "tone": "plain"
+    }
+  ]
 }

@@ -1,37 +1,4 @@
-<!doctype html>
-<html lang="en" data-app="sakuga">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f1f4f6" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0d1013" media="(prefers-color-scheme: dark)">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Sakuga">
-  <title>{% block title %}Sakuga{% endblock %}</title>
-  {% block head %}{% endblock %}
-  <link rel="manifest" href="/static/manifest.webmanifest">
-  <link rel="icon" href="/design/icons/sakuga-favicon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/design/icons/sakuga.png">
-  <link rel="stylesheet" href="/design/app.css?v={{ version | urlencode }}">
-</head>
-<body>
-  <header class="top">
-    <a class="mark" href="/today" aria-label="Home"><img class="icon" src="/design/icons/sakuga.svg" alt="" width="28" height="28">Sakuga</a>
-    <nav class="tabs" aria-label="Pages">
-      <a href="/today" {% if nav == 'today' %}aria-current="page"{% endif %}>Today</a>
-      <a href="/catalogue" {% if nav == 'catalogue' %}aria-current="page"{% endif %}>Catalogue</a>
-      <a href="/log" {% if nav == 'log' %}aria-current="page"{% endif %}>Log</a>
-      {% if sign_out_url %}<a href="{{ sign_out_url }}">Sign out</a>{% endif %}
-    </nav>
-  </header>
-  <main class="container">
-    <p class="status">
-      {% if running %}<span><i class="dot"></i>Sweeping now</span>
-      {% elif last_run %}<span><i class="dot {{ 'bad' if last_run.status == 'failed' else ('warn' if last_run.status == 'partial' else 'ok') }}"></i>Checked {{ last_run.finished | ago }}</span>
-      {% else %}<span><i class="dot warn"></i>Not checked yet</span>{% endif %}
-    </p>
-    {% block main %}{% endblock %}
-  </main>
-  <p class="foot">Sakuga <span class="num">{{ version }}</span></p>
-</body>
-</html>
+{% extends "fieldkit_base.html" %}{% import "fieldkit_page.html" as fkp %}
+{% block status %}
+{{ fkp.run_status(last_run, running, "Checked", "Sweeping now", "Not checked yet") }}
+{% endblock %}

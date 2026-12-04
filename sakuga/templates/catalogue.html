@@ -1,38 +1,26 @@
 {% extends "base.html" %}
 {% from "_cels.html" import grid %}
-{% block title %}Catalogue · Sakuga{% endblock %}
+{% import "fieldkit_page.html" as fkp %}
+{% block title %}Catalogue{% endblock %}
 {% block main %}
+{% set ns = namespace(franchises=[]) %}
+{% for k, fr in franchises.items() %}
+{% set ns.franchises = ns.franchises + [(k, (fr.label | truncate(28, true)) ~ (' (%d)' % counts[k] if counts.get(k) else ''))] %}
+{% endfor %}
 <form class="panel filters" method="get" action="/catalogue" aria-label="Filter cels">
-    <label class="field">Franchise
-      <select class="input" name="franchise">
-        <option value="">{{ all_label }}</option>
-        {% for k, fr in franchises.items() %}<option value="{{ k }}" {{ 'selected' if f.franchise == k }}>{{ fr.label | truncate(28, true) }}{% if counts.get(k) %} ({{ counts[k] }}){% endif %}</option>{% endfor %}
-      </select></label>
-    <label class="field">Site
-      <select class="input" name="source">
-        <option value="">{{ all_label }}</option>
-        {% for x in sources %}<option {{ 'selected' if f.source == x }}>{{ x }}</option>{% endfor %}
-      </select></label>
-    <label class="field">Kind
-      <select class="input" name="kind">
-        <option value="">{{ all_label }}</option>
-        {% for k, v in kinds.items() %}<option value="{{ k }}" {{ 'selected' if f.kind == k }}>{{ v }}</option>{% endfor %}
-      </select></label>
-    <label class="field">Show
-      <select class="input" name="show">
-        {% for k, v in shows.items() %}<option value="{{ k }}" {{ 'selected' if f.show == k }}>{{ v }}</option>{% endfor %}
-      </select></label>
-    <label class="field">Sort
-      <select class="input" name="sort">
-        {% for k, v in sorts.items() %}<option value="{{ k }}" {{ 'selected' if f.sort == k }}>{{ v }}</option>{% endfor %}
-      </select></label>
-    <button class="btn primary" type="submit">Apply</button>
+  {{ fkp.select("franchise", "Franchise", ns.franchises, f.franchise, all_label) }}
+  {{ fkp.select("source", "Site", sources, f.source, all_label) }}
+  {{ fkp.select("kind", "Kind", kinds.items(), f.kind, all_label) }}
+  {{ fkp.select("show", "Show", shows.items(), f.show) }}
+  {{ fkp.select("sort", "Sort", sorts.items(), f.sort) }}
+  {{ fkp.buttons("/catalogue" if f != defaults else "") }}
 </form>
 <p class="muted"><b class="num">{{ cels | length }}</b> cel{{ '' if cels | length == 1 else 's' }}</p>
 {% if cels %}
 {{ grid(cels, 'Cels') }}
+{% elif f.show != 'all' %}
+<div class="panel">{{ fkp.empty("No cels match", "", "Include every cel, for sale or not", "/catalogue?" ~ (dict(f, show='all') | urlencode)) }}</div>
 {% else %}
-<div class="panel"><div class="state"><h2>No cels match</h2>
-  <p class="muted">{% if f.show != 'all' %}<a href="/catalogue?{{ dict(f, show='all') | urlencode }}">Include every cel, for sale or not</a>, or {% endif %}<a href="/catalogue">clear the filters</a>.</p></div></div>
+<div class="panel">{{ fkp.empty("No cels match", "", "Clear the filters", "/catalogue") }}</div>
 {% endif %}
 {% endblock %}

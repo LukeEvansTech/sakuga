@@ -19,9 +19,8 @@ from fastapi.responses import (
     PlainTextResponse,
     RedirectResponse,
 )
-from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from fieldkit import api, design, metrics, runs, scheduler
+from fieldkit import api, design, metrics, pages, runs, scheduler
 
 from . import mail, sweep
 from .config import Settings
@@ -39,6 +38,11 @@ SORTS = {
     "price_desc": "Price, high first",
 }
 SHOWS = {"available": "For sale", "gone": "No longer for sale", "all": "Everything"}
+TABS = [
+    ("today", "Today", "/today"),
+    ("catalogue", "Catalogue", "/catalogue"),
+    ("log", "Log", "/log"),
+]
 CODES = {"Yahoo": "Y", "Mercari": "M", "Mandarake": "S", "Mandarake auction": "A", "eBay": "E"}
 # A cel's or a sighting's state: its word and the badge tone, for pages and phone alike.
 STATES = {
@@ -110,27 +114,6 @@ def yen_per_gbp(db: DB) -> float:
     )
     rates = sorted(r["r"] for r in rows)
     return rates[len(rates) // 2] if rates else FALLBACK_RATE
-
-
-def ago(s: str | None) -> str:
-    t = parse_ts(s)
-    if not t:
-        return ""
-    secs = int((dt.datetime.now(dt.timezone.utc) - t).total_seconds())
-    if secs < 90:
-        return "just now"
-    if secs < 3600:
-        return f"{secs // 60} min ago"
-    if secs < 86400:
-        return f"{secs // 3600} h ago"
-    return f"{secs // 86400} d ago"
-
-
-def local_time(s: str | None, tz: str) -> str:
-    from zoneinfo import ZoneInfo  # pylint: disable=import-outside-toplevel
-
-    t = parse_ts(s)
-    return t.astimezone(ZoneInfo(tz)).strftime("%a %d %b %H:%M") if t else ""
 
 
 def cel_view(db: DB, row) -> dict:
@@ -265,7 +248,6 @@ def cel_detail(db: DB, cel_id: int) -> dict | None:
 def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False) -> FastAPI:
     db = db or DB(s.common.db_path)
     app = FastAPI(title="sakuga", docs_url=None, redoc_url=None)
-    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")  # the manifest
     design.mount(app)
     tpl = Jinja2Templates(directory=HERE / "templates")
     rate: dict[str, float | None] = {"v": FALLBACK_RATE, "at": None}  # None: read on first use
@@ -281,9 +263,8 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             rate.update(v=yen_per_gbp(db), at=time.monotonic())
         return gbp(yen_v / (rate["v"] or FALLBACK_RATE))
 
-    tpl.env.filters.update(
-        yen=yen, gbp=gbp, in_gbp=in_gbp, ago=ago, local=lambda v: local_time(v, s.common.timezone)
-    )
+    tpl.env.filters.update(yen=yen, gbp=gbp, in_gbp=in_gbp)
+    pages.register(tpl.env, "sakuga", TABS, home="/today", tz=s.common.timezone)
     tpl.env.globals.update(
         states=STATES,
         tile_days=tile_days,
@@ -296,6 +277,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         state=state,
         version=s.common.version,
         franchises=FRANCHISES,
+        defaults=DEFAULTS,
         schedule=s.schedule,
         digest_schedule=s.digest_schedule,
         tz=s.common.timezone,

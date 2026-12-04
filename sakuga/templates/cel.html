@@ -1,12 +1,14 @@
 {% extends "base.html" %}
-{% block title %}{{ c.title }} · Sakuga{% endblock %}
+{% from "_cels.html" import price %}
+{% import "fieldkit_page.html" as fkp %}
+{% block title %}{{ c.title }}{% endblock %}
 {% block main %}
 <header>
   <p class="muted"><a href="/catalogue?franchise={{ c.franchise | urlencode }}">{{ c.label }}</a> / <span class="num">{{ c.code }}</span></p>
   <h1>{{ c.title }}</h1>
   {% if c.title_en and c.title_jp and c.title_en != c.title_jp %}<p class="muted" lang="ja">{{ c.title_jp }}</p>{% endif %}
   {% set st = states[state(c.available)] %}
-  <p><span class="badge {{ st.tone }}">{{ st.word }}</span> {% if c.available %}on {{ c.sources | join(', ') }}{% else %}no longer for sale{% endif %}</p>
+  <p>{{ fkp.badge(st.word, st.tone) }} {% if c.available %}on {{ c.sources | join(', ') }}{% else %}no longer for sale{% endif %}</p>
 </header>
 
 <section class="panel">
@@ -23,7 +25,7 @@
 <section class="panel">
   <header><h2>The cel</h2></header>
   <div class="pad"><dl class="facts">
-    <dt>Price now</dt><dd>{% if c.best.yen %}<span class="num">{{ c.best.yen | yen }}</span> <small class="muted num">{{ c.best.yen | in_gbp(c.best.gbp) }}</small>{% else %}<span class="num">{{ c.best.gbp | gbp or no_price }}</span>{% endif %}</dd>
+    <dt>Price now</dt><dd>{{ price(c) }}</dd>
     <dt>First seen</dt><dd class="num">{{ c.first_seen | local }}</dd>
     <dt>On the market</dt><dd class="num">{{ c.on_market }}</dd>
     <dt>Kind</dt><dd>{{ c.kind_text }}</dd>
@@ -41,8 +43,8 @@
     <tr>
       <td>{{ x.source }}</td>
       <td class="r" data-label="Price">{% if x.yen %}<span class="num">{{ x.yen | yen }}</span> <small class="muted num">{{ x.yen | in_gbp(x.gbp) }}</small>{% else %}<span class="num">{{ x.gbp | gbp }}</span>{% endif %}</td>
-      {% set st = states[state(x.active)] %}<td data-label="Status"><span class="badge {{ st.tone }}">{{ st.word }}</span></td>
-      <td data-label="Details"><small class="muted">{{ details(x) }} · seen {{ x.first_seen | local }}{% if not x.active %} · gone {{ x.last_seen | local }}{% endif %}</small>
+      {% set st = states[state(x.active)] %}<td data-label="Status">{{ fkp.badge(st.word, st.tone) }}</td>
+      <td data-label="Details"><small class="muted">{{ details(x) }} · seen {{ fkp.when(x.first_seen) }}{% if not x.active %} · gone {{ fkp.when(x.last_seen) }}{% endif %}</small>
         {% if h | length > 1 %}<br><small class="muted num">{% for p in h %}{{ p.yen | yen }} ({{ p.yen | in_gbp }}){{ ' → ' if not loop.last }}{% endfor %}</small>{% endif %}</td>
       <td data-label="Link"><a class="btn" href="{{ x.url }}" rel="noopener noreferrer" target="_blank">Open on {{ site(x.source) }}</a></td>
     </tr>
