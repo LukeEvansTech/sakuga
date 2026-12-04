@@ -4,11 +4,11 @@
 {% block title %}Today{% endblock %}
 {% block main %}
 <header>
-  <h1><span class="num">{{ fresh | length }}</span> new cel{{ '' if fresh | length == 1 else 's' }}</h1>
-  <p class="muted">Since {% if digest %}the digest, {{ digest.created | local }}{% else %}the catalogue began{% endif %}. <span class="num">{{ available }}</span> for sale in all.</p>
+  <h1>{{ fkp.count(fresh | length, "new cel") }}</h1>
+  <p class="muted">Since {% if digest %}the digest, {{ fkp.when(digest.created) }}{% else %}the catalogue began{% endif %}. <span class="num">{{ available }}</span> for sale in all.</p>
 </header>
 {% if last_run and last_run.status == 'failed' %}
-<div class="panel"><div class="state error"><h2>The last sweep failed</h2><p>{{ last_run.error or 'It read nothing.' }} <a href="/log">See the log</a>.</p></div></div>
+<div class="panel">{{ fkp.failed("the sites", last_run.error or "It read nothing.", "See the log", "/log") }}</div>
 {% endif %}
 
 {% if fresh %}
@@ -18,7 +18,7 @@
 {% endif %}
 
 {% if sent %}
-<h2>In the digest of {{ digest.created | local }} <span class="muted num">{{ sent | length }}</span></h2>
+{{ fkp.page_head("In the digest of " ~ fkp.when(digest.created), sent | length) }}
 {{ grid(sent, 'In the last digest', new_if_for_sale=true) }}
 {% endif %}
 {% endblock %}

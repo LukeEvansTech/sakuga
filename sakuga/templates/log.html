@@ -12,7 +12,7 @@
   <dt>Last sweep</dt><dd>{% if last_run %}{{ fkp.run_badge(last_run.status) }} {{ fkp.when(last_run.finished) }}{% else %}None yet{% endif %}</dd>
   <dt>LLM, last 30 days</dt><dd class="num">{{ spend.n }} calls · ${{ '%.2f' % spend.c }}</dd>
   <dt>Schedule</dt><dd>Sweeps <code>{{ schedule }}</code> · digest <code>{{ digest_schedule }}</code> ({{ tz }})</dd>
-  <dt>Digest email</dt><dd>{% if not mail_on %}Not set up{% elif mail_result %}{{ mail_result }}{% else %}Not sent yet{% endif %}{% if mail_sent %} · <a href="/digest/last">last one</a>{% endif %}</dd>
+  <dt>Digest email</dt><dd>{% if not mail_on %}Not set up{% elif mail_at %}{{ fkp.when(mail_at) }} {{ mail_result }}{% elif mail_result %}{{ mail_result }}{% else %}Not sent yet{% endif %}{% if mail_sent %} · <a href="/digest/last">last one</a>{% endif %}</dd>
 </dl></div></div>
 
 <section class="panel">
@@ -27,7 +27,7 @@
       <td data-label="Result">{{ fkp.run_badge(r.status) }}
         {% if r.failed %}<br><small class="muted">{% for x in r.failed %}{{ x.name }}{{ ', ' if not loop.last }}{% endfor %} failed</small>{% endif %}
         {% if r.error %}<br><small class="muted">{{ r.error }}</small>{% endif %}
-        {% if r.sources %}<details><summary><small class="muted">{{ r.sources | length }} searches</small></summary>
+        {% if r.sources %}<details><summary><small class="muted">{{ fkp.count(r.sources | length, "search", "searches") }}</small></summary>
           <small class="muted">{% for x in r.sources %}{{ x.name }}: {% if x.count is none %}failed{% else %}{{ x.count }}{% endif %}, {{ x.seconds }}s{% if x.error %} ({{ x.error }}){% endif %}<br>{% endfor %}</small>
         </details>{% endif %}</td>
       <td class="r num" data-label="Listings">{{ r.listings }}</td>
@@ -47,7 +47,7 @@
 <section class="panel">
   <header><h2>Digests</h2><span class="muted num">{{ digests | length }}</span></header>
   {% if digests %}
-  {% for d in digests %}<div class="item"><div><b class="num">{{ d.created | local }}</b><p class="muted"><span class="num">{{ d.cels }}</span> cel{{ '' if d.cels == 1 else 's' }} · {{ d.result }}</p></div></div>{% endfor %}
+  {% for d in digests %}<div class="item"><div><b>{{ fkp.when(d.created) }}</b><p class="muted">{{ fkp.count(d.cels, "cel") }} · {{ d.result }}</p></div></div>{% endfor %}
   {% else %}
   {{ fkp.empty("No digest sent yet", "It goes on its schedule (" ~ digest_schedule ~ ") once anything new has appeared.") }}
   {% endif %}
