@@ -23,7 +23,7 @@
 <section class="panel">
   <header><h2>The cel</h2></header>
   <div class="pad"><dl class="facts">
-    <dt>Price now</dt><dd>{% if c.best.yen %}<span class="num">{{ c.best.yen | yen }}</span> <small class="muted num">{{ c.best.yen | in_gbp(c.best.gbp) }}</small>{% else %}<span class="num">{{ c.best.gbp | gbp or 'Not shown' }}</span>{% endif %}</dd>
+    <dt>Price now</dt><dd>{% if c.best.yen %}<span class="num">{{ c.best.yen | yen }}</span> <small class="muted num">{{ c.best.yen | in_gbp(c.best.gbp) }}</small>{% else %}<span class="num">{{ c.best.gbp | gbp or no_price }}</span>{% endif %}</dd>
     <dt>First seen</dt><dd class="num">{{ c.first_seen | local }}</dd>
     <dt>On the market</dt><dd class="num">{{ c.on_market }}</dd>
     <dt>Kind</dt><dd>{{ c.kind_text }}</dd>
