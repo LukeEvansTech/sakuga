@@ -315,3 +315,21 @@ def test_pages_show_the_words_the_phone_is_sent(made):
         "source": "All",
         "kind": "All",
     }
+
+
+def test_price_site_and_terms_words_come_from_one_place(made, monkeypatch):
+    _, db = made
+    cel(db, 9, "eva", "cel", "Invented cel with no price", NOW, NOW)
+    monkeypatch.setattr(web, "NO_PRICE", "Price not known")
+    monkeypatch.setattr(web, "site", lambda source: f"Site {source}")
+    monkeypatch.setattr(web, "details", lambda _x: "Terms here")
+    c = TestClient(create_app(config.load(), db))
+    card = next(x for x in c.get("/api/v1/cels?show=all").json()["items"] if x["id"] == 9)
+    assert card["price"]["text"] == "Price not known"
+    assert "Price not known" in c.get("/catalogue?show=all").text
+    body, page = c.get("/api/v1/cels/1").json(), c.get("/cel/1").text
+    assert body["sightings"]
+    for x in body["sightings"]:
+        assert x["site"] == f"Site {x['source']}" and f"Open on Site {x['source']}" in page
+        assert x["details"] == "Terms here"
+    assert "Terms here" in page

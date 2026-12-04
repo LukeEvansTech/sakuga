@@ -1,5 +1,5 @@
 {% macro price(c) -%}
-{% if c.best.yen %}<span class="num">{{ c.best.yen | yen }}</span> <small class="muted num">{{ c.best.yen | in_gbp(c.best.gbp) }}</small>{% else %}<span class="num">{{ c.best.gbp | gbp or 'No price' }}</span>{% endif %}
+{% if c.best.yen %}<span class="num">{{ c.best.yen | yen }}</span> <small class="muted num">{{ c.best.yen | in_gbp(c.best.gbp) }}</small>{% else %}<span class="num">{{ c.best.gbp | gbp or no_price }}</span>{% endif %}
 {%- endmacro %}
 
 {# new: every cel is new to the catalogue; new_if_for_sale: the cels are a digest, new unless gone #}

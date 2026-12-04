@@ -42,9 +42,9 @@
       <td>{{ x.source }}</td>
       <td class="r" data-label="Price">{% if x.yen %}<span class="num">{{ x.yen | yen }}</span> <small class="muted num">{{ x.yen | in_gbp(x.gbp) }}</small>{% else %}<span class="num">{{ x.gbp | gbp }}</span>{% endif %}</td>
       {% set st = states[state(x.active)] %}<td data-label="Status"><span class="badge {{ st.tone }}">{{ st.word }}</span></td>
-      <td data-label="Details"><small class="muted">{{ x.info or ('auction' if x.auction else 'fixed price') }} · seen {{ x.first_seen | local }}{% if not x.active %} · gone {{ x.last_seen | local }}{% endif %}</small>
+      <td data-label="Details"><small class="muted">{{ details(x) }} · seen {{ x.first_seen | local }}{% if not x.active %} · gone {{ x.last_seen | local }}{% endif %}</small>
         {% if h | length > 1 %}<br><small class="muted num">{% for p in h %}{{ p.yen | yen }} ({{ p.yen | in_gbp }}){{ ' → ' if not loop.last }}{% endfor %}</small>{% endif %}</td>
-      <td data-label="Link"><a class="btn" href="{{ x.url }}" rel="noopener noreferrer" target="_blank">Open on {{ 'Buyee' if x.source == 'Yahoo' else x.source }}</a></td>
+      <td data-label="Link"><a class="btn" href="{{ x.url }}" rel="noopener noreferrer" target="_blank">Open on {{ site(x.source) }}</a></td>
     </tr>
     {% endfor %}
     </tbody>

@@ -54,6 +54,17 @@ NO_PHOTO = "No photo"  # a tile with no picture
 NO_PHOTOS = "No photo."  # a cel's page with no photos
 GAINAX = "GAINAX"  # on a tile
 GAINAX_KIND = "GAINAX limited reproduction"  # after the kind on a cel's page
+NO_PRICE = "No price"  # a tile with no price
+
+
+def site(source: str) -> str:
+    """Where a sighting's link opens: Yahoo's listings open on Buyee."""
+    return "Buyee" if source == "Yahoo" else source
+
+
+def details(x) -> str:
+    """A sighting's sale terms."""
+    return x["info"] or ("auction" if x["auction"] else "fixed price")
 
 
 def state(available, new: bool = False) -> str:
@@ -279,6 +290,9 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         all_label=ALL,
         no_photo=NO_PHOTO,
         no_photos=NO_PHOTOS,
+        no_price=NO_PRICE,
+        site=site,
+        details=details,
         state=state,
         version=s.common.version,
         franchises=FRANCHISES,
@@ -464,7 +478,7 @@ def mount_phone(  # pylint: disable=too-many-locals
         return {
             "yen": yen_v or None,
             "gbp": gbp_v or None,
-            "text": yen(yen_v) or gbp(gbp_v) or "No price",
+            "text": yen(yen_v) or gbp(gbp_v) or NO_PRICE,
             "gbp_text": in_gbp(yen_v, gbp_v) if yen_v else None,
         }
 
@@ -553,13 +567,13 @@ def mount_phone(  # pylint: disable=too-many-locals
             {
                 "id": x["id"],
                 "source": x["source"],
-                "site": "Buyee" if x["source"] == "Yahoo" else x["source"],
+                "site": site(x["source"]),
                 "url": x["url"],
                 "active": bool(x["active"]),
                 "state": state(x["active"]),
                 "state_word": STATES[state(x["active"])]["word"],
                 "tone": STATES[state(x["active"])]["tone"],
-                "details": x["info"] or ("auction" if x["auction"] else "fixed price"),
+                "details": details(x),
                 "first_seen_at": api.iso(x["first_seen"]),
                 "last_seen_at": api.iso(x["last_seen"]),
                 "price": price(x["yen"], x["gbp"]),
