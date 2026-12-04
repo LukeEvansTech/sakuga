@@ -93,6 +93,17 @@ def days_between(a: str | None, b: str | None = None) -> int:
     return max(0, (end - start).days) if start else 0
 
 
+def mail_result(stored: str) -> dict[str, Any]:
+    """The digest email's last result as its time and its word: mail.py stores
+    "<local ISO minute> <result>", the time in the process's own zone."""
+    at, _, rest = stored.partition(" ")
+    try:
+        when = dt.datetime.fromisoformat(at).astimezone()
+    except ValueError:
+        return {"mail_at": None, "mail_result": stored}
+    return {"mail_at": when, "mail_result": rest}
+
+
 def yen(v) -> str:
     return f"¥{int(v):,}" if v else ""
 
@@ -141,7 +152,7 @@ def cel_view(db: DB, row) -> dict:
         tile_kind=None if row["kind"] == "cel" else row["kind"],  # a plain cel says nothing
         gainax_word=GAINAX if row["gainax"] else None,
         kind_text=row["kind"].capitalize() + (f", {GAINAX_KIND}" if row["gainax"] else ""),
-        on_market=f"{c['days']} day{'' if c['days'] == 1 else 's'}",
+        on_market=pages.count(c["days"], "day"),
     )
     return c
 
@@ -364,7 +375,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             digests=digests,
             spend=spend,
             mail_on=s.common.mail_on,
-            mail_result=db.get(mail.LAST_RESULT, ""),
+            **mail_result(db.get(mail.LAST_RESULT, "")),
             mail_sent=bool(db.get(mail.LAST_HTML, "")),
         )
 

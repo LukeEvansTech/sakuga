@@ -10,7 +10,7 @@ from sakuga import config, sweep
 from sakuga.db import DB
 from sakuga.llm import LLM
 from sakuga.sources import Raw
-from sakuga.web import create_app
+from sakuga.web import create_app, mail_result
 
 # Relative to now: retire() compares last_seen with the real clock.
 T = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
@@ -67,7 +67,19 @@ def test_a_failed_last_sweep_is_an_error_state_on_today(env):
         T,
     )
     page = TestClient(create_app(s, db)).get("/today").text
-    assert "The last sweep failed" in page and "no source read" in page
+    assert "Could not read the sites" in page and "no source read" in page
+    assert 'href="/log"' in page
+
+
+def test_digest_email_result_splits_into_its_time_and_word():
+    got = mail_result("2026-12-04T08:00 sent")
+    assert got["mail_result"] == "sent" and got["mail_at"].tzinfo is not None
+    assert got["mail_at"].astimezone().strftime("%Y-%m-%d %H:%M") == "2026-12-04 08:00"
+    # a value with no time in front stays whole
+    assert mail_result("failed: relay down") == {
+        "mail_at": None,
+        "mail_result": "failed: relay down",
+    }
 
 
 def test_log_reloads_itself_only_while_sweeping(env):

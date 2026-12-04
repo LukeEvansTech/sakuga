@@ -19,14 +19,14 @@
     <li class="cell"><a class="cell-link" href="/img/{{ p }}"><span class="ph tall"><img src="/img/{{ p }}" alt="Photo {{ loop.index }} of {{ c.title }}" loading="lazy" decoding="async"></span></a></li>
     {% endfor %}
   </ul></div>
-  {% else %}<div class="state"><p class="muted">{{ no_photos }}</p></div>{% endif %}
+  {% else %}{{ fkp.empty(text=no_photos) }}{% endif %}
 </section>
 
 <section class="panel">
   <header><h2>The cel</h2></header>
   <div class="pad"><dl class="facts">
     <dt>Price now</dt><dd>{{ price(c) }}</dd>
-    <dt>First seen</dt><dd class="num">{{ c.first_seen | local }}</dd>
+    <dt>First seen</dt><dd>{{ fkp.when(c.first_seen) }}</dd>
     <dt>On the market</dt><dd class="num">{{ c.on_market }}</dd>
     <dt>Kind</dt><dd>{{ c.kind_text }}</dd>
   </dl>
