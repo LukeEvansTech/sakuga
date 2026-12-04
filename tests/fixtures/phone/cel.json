@@ -13,10 +13,14 @@
   "state_word": "For sale",
   "tone": "ok",
   "days": 2,
+  "days_label": "2d",
+  "tile_kind": null,
+  "gainax_word": null,
   "sources": ["Mercari", "Yahoo"],
   "first_seen_at": "2026-01-01T08:00:00Z",
   "last_seen_at": "2026-01-03T09:00:00Z",
   "picture": "/img/a1b2c3d4e5f6a1b2c3d4e5f6.jpg",
+  "no_picture_text": null,
   "price": {
     "yen": 120000,
     "gbp": null,
@@ -28,6 +32,9 @@
     "/img/a1b2c3d4e5f6a1b2c3d4e5f6.jpg",
     "/img/0123456789abcdef01234567.jpg"
   ],
+  "no_photos_text": null,
+  "kind_text": "Cel",
+  "on_market_label": "2 days",
   "sightings": [
     {
       "id": "yahoo:x1",

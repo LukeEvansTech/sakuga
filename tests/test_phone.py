@@ -288,3 +288,30 @@ def test_pictures_are_the_pages_own_image_route(made):
     assert body["picture"] == f"/img/{IMG}"
     assert body["photos"] == [f"/img/{IMG}", f"/img/{IMG2}"]
     assert c.get(body["picture"]).content == b"\xff\xd8 invented"
+
+
+def test_pages_show_the_words_the_phone_is_sent(made):
+    c, _ = made
+    catalogue = c.get("/catalogue?show=all").text
+    for card in c.get("/api/v1/cels?show=all").json()["items"]:
+        line = card["franchise_label"]
+        line += f" · {card['tile_kind']}" if card["tile_kind"] else ""
+        line += f" · {card['gainax_word']}" if card["gainax_word"] else ""
+        assert f'<span class="muted">{line}</span>' in catalogue, line
+        if card["days_label"]:
+            assert f'<span class="muted num">{card["days_label"]}</span>' in catalogue
+    assert '<span class="no-ph">No photo</span>' in catalogue
+    for cel_id in (1, 2, 3):
+        body = c.get(f"/api/v1/cels/{cel_id}").json()
+        page = c.get(f"/cel/{cel_id}").text
+        assert f"<dd>{body['kind_text']}</dd>" in page
+        assert f'<dd class="num">{body["on_market_label"]}</dd>' in page
+        assert (body["no_photos_text"] is None) == (body["photos"] != [])
+        if body["no_photos_text"]:
+            assert f'<p class="muted">{body["no_photos_text"]}</p>' in page
+    assert c.get("/catalogue").text.count('<option value="">All</option>') == 3
+    assert c.get("/api/v1/filters").json()["all_labels"] == {
+        "franchise": "All",
+        "source": "All",
+        "kind": "All",
+    }

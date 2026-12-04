@@ -17,7 +17,7 @@
     <li class="cell"><a class="cell-link" href="/img/{{ p }}"><span class="ph tall"><img src="/img/{{ p }}" alt="Photo {{ loop.index }} of {{ c.title }}" loading="lazy" decoding="async"></span></a></li>
     {% endfor %}
   </ul></div>
-  {% else %}<div class="state"><p class="muted">No photo.</p></div>{% endif %}
+  {% else %}<div class="state"><p class="muted">{{ no_photos }}</p></div>{% endif %}
 </section>
 
 <section class="panel">
@@ -25,8 +25,8 @@
   <div class="pad"><dl class="facts">
     <dt>Price now</dt><dd>{% if c.best.yen %}<span class="num">{{ c.best.yen | yen }}</span> <small class="muted num">{{ c.best.yen | in_gbp(c.best.gbp) }}</small>{% else %}<span class="num">{{ c.best.gbp | gbp or 'Not shown' }}</span>{% endif %}</dd>
     <dt>First seen</dt><dd class="num">{{ c.first_seen | local }}</dd>
-    <dt>On the market</dt><dd><span class="num">{{ c.days }}</span> day{{ '' if c.days == 1 else 's' }}</dd>
-    <dt>Kind</dt><dd>{{ c.kind | capitalize }}{% if c.gainax %}, GAINAX limited reproduction{% endif %}</dd>
+    <dt>On the market</dt><dd class="num">{{ c.on_market }}</dd>
+    <dt>Kind</dt><dd>{{ c.kind_text }}</dd>
   </dl>
   {% if c.notes %}<p class="muted">{{ c.notes }}</p>{% endif %}</div>
 </section>

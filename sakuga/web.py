@@ -48,8 +48,22 @@ STATES = {
 }
 
 
+# The rest of the words a page shows, for pages and phone alike.
+ALL = "All"  # a filter's no-filter choice
+NO_PHOTO = "No photo"  # a tile with no picture
+NO_PHOTOS = "No photo."  # a cel's page with no photos
+GAINAX = "GAINAX"  # on a tile
+GAINAX_KIND = "GAINAX limited reproduction"  # after the kind on a cel's page
+
+
 def state(available, new: bool = False) -> str:
     return "new" if new else ("for_sale" if available else "gone")
+
+
+def tile_days(c: dict, new: bool = False) -> str | None:
+    """A tile's days on the market; None where the tile shows its New or Gone badge instead.
+    ``new`` is the tile's grid flag (new, or new if for sale)."""
+    return f"{c['days']}d" if c["available"] and not new else None
 
 
 def parse_ts(s: str | None) -> dt.datetime | None:
@@ -128,6 +142,12 @@ def cel_view(db: DB, row) -> dict:
         label=FRANCHISES.get(row["franchise"], {}).get("label", row["franchise"]),
         title=row["title_en"] or row["title_jp"],
         code=f"{CODES.get(best.get('source', ''), '–')}-{row['id']:04d}",
+    )
+    c.update(
+        tile_kind=None if row["kind"] == "cel" else row["kind"],  # a plain cel says nothing
+        gainax_word=GAINAX if row["gainax"] else None,
+        kind_text=row["kind"].capitalize() + (f", {GAINAX_KIND}" if row["gainax"] else ""),
+        on_market=f"{c['days']} day{'' if c['days'] == 1 else 's'}",
     )
     return c
 
@@ -255,6 +275,10 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
     )
     tpl.env.globals.update(
         states=STATES,
+        tile_days=tile_days,
+        all_label=ALL,
+        no_photo=NO_PHOTO,
+        no_photos=NO_PHOTOS,
         state=state,
         version=s.common.version,
         franchises=FRANCHISES,
@@ -464,10 +488,14 @@ def mount_phone(  # pylint: disable=too-many-locals
             "state_word": STATES[st]["word"],
             "tone": STATES[st]["tone"],
             "days": c["days"],
+            "days_label": tile_days(c, new),
+            "tile_kind": c["tile_kind"],
+            "gainax_word": c["gainax_word"],
             "sources": c["sources"],
             "first_seen_at": api.iso(c["first_seen"]),
             "last_seen_at": api.iso(c["last_seen"]),
             "picture": picture(c["image"]),
+            "no_picture_text": None if c["image"] else NO_PHOTO,
             "price": price(c["best"].get("yen"), c["best"].get("gbp")),
         }
 
@@ -496,6 +524,7 @@ def mount_phone(  # pylint: disable=too-many-locals
         for x in out["franchise"]:
             x["for_sale"] = counts.get(x["value"], 0)
         out["defaults"] = DEFAULTS
+        out["all_labels"] = {k: ALL for k, v in DEFAULTS.items() if v == ""}
         return out
 
     @app.get("/api/v1/cels")
@@ -517,6 +546,9 @@ def mount_phone(  # pylint: disable=too-many-locals
         out = card(c)
         out["notes"] = c["notes"] or None
         out["photos"] = [picture(p) for p in d["photos"]]
+        out["no_photos_text"] = None if d["photos"] else NO_PHOTOS
+        out["kind_text"] = c["kind_text"]
+        out["on_market_label"] = c["on_market"]
         out["sightings"] = [
             {
                 "id": x["id"],

@@ -120,5 +120,10 @@
     "kind": "",
     "show": "available",
     "sort": "newest"
+  },
+  "all_labels": {
+    "franchise": "All",
+    "source": "All",
+    "kind": "All"
   }
 }
