@@ -1,0 +1,129 @@
+{
+  "franchise": [
+    {
+      "value": "broly",
+      "label": "Broly",
+      "for_sale": 0
+    },
+    {
+      "value": "fma",
+      "label": "FMA",
+      "for_sale": 0
+    },
+    {
+      "value": "eva",
+      "label": "Eva",
+      "for_sale": 2
+    },
+    {
+      "value": "pokemon",
+      "label": "Pokémon",
+      "for_sale": 0
+    },
+    {
+      "value": "vegeta",
+      "label": "Vegeta",
+      "for_sale": 0
+    },
+    {
+      "value": "goku",
+      "label": "Goku",
+      "for_sale": 0
+    },
+    {
+      "value": "kiki",
+      "label": "Kiki",
+      "for_sale": 0
+    },
+    {
+      "value": "mononoke",
+      "label": "Mononoke",
+      "for_sale": 0
+    },
+    {
+      "value": "bebop",
+      "label": "Bebop",
+      "for_sale": 0
+    }
+  ],
+  "source": [
+    {
+      "value": "Yahoo",
+      "label": "Yahoo"
+    },
+    {
+      "value": "Mercari",
+      "label": "Mercari"
+    },
+    {
+      "value": "Mandarake",
+      "label": "Mandarake"
+    },
+    {
+      "value": "Mandarake auction",
+      "label": "Mandarake auction"
+    },
+    {
+      "value": "eBay",
+      "label": "eBay"
+    }
+  ],
+  "kind": [
+    {
+      "value": "cel",
+      "label": "Cel"
+    },
+    {
+      "value": "genga",
+      "label": "Genga"
+    },
+    {
+      "value": "douga",
+      "label": "Douga"
+    }
+  ],
+  "show": [
+    {
+      "value": "available",
+      "label": "For sale"
+    },
+    {
+      "value": "gone",
+      "label": "No longer for sale"
+    },
+    {
+      "value": "all",
+      "label": "Everything"
+    }
+  ],
+  "sort": [
+    {
+      "value": "newest",
+      "label": "Newest"
+    },
+    {
+      "value": "longest",
+      "label": "Longest listed"
+    },
+    {
+      "value": "price",
+      "label": "Price, low first"
+    },
+    {
+      "value": "price_desc",
+      "label": "Price, high first"
+    }
+  ],
+  "defaults": {
+    "franchise": "",
+    "source": "",
+    "kind": "",
+    "show": "available",
+    "sort": "newest"
+  },
+  "all_labels": {
+    "franchise": "All",
+    "source": "All",
+    "kind": "All"
+  }
+}

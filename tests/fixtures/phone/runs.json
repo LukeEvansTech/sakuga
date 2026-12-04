@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "id": 1,
+      "trigger": "schedule",
+      "started_at": "2026-01-03T07:00:00Z",
+      "finished_at": "2026-01-03T07:03:10Z",
+      "status": "partial",
+      "listings": 4,
+      "alerts": "",
+      "error": null,
+      "sources": [
+        {
+          "name": "Mercari eva",
+          "count": null,
+          "error": "TimeoutError",
+          "seconds": 30.0,
+          "partial": false
+        },
+        {
+          "name": "Yahoo eva",
+          "count": 3,
+          "error": null,
+          "seconds": 12.5,
+          "partial": false
+        }
+      ]
+    }
+  ],
+  "page": 1,
+  "pages": 1,
+  "per_page": 50,
+  "total": 1
+}

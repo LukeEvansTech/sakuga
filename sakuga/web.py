@@ -1,20 +1,27 @@
-"""Web UI. The digest opens /today; an instant alert opens /cel/<id>. No login: internal route only."""
+"""Web UI and the phone's JSON under /api/v1. The digest opens /today; an instant alert opens
+/cel/<id>. No login here: the gateway in front signs people in."""
 
 from __future__ import annotations
 
 import datetime as dt
-import json
 import re
 import threading
 import time
 import urllib.parse
 from pathlib import Path
+from typing import Any, Callable
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from fieldkit import design, metrics, runs, scheduler
+from fieldkit import api, design, metrics, runs, scheduler
 
 from . import mail, sweep
 from .config import Settings
@@ -31,6 +38,43 @@ SORTS = {
     "price": "Price, low first",
     "price_desc": "Price, high first",
 }
+SHOWS = {"available": "For sale", "gone": "No longer for sale", "all": "Everything"}
+CODES = {"Yahoo": "Y", "Mercari": "M", "Mandarake": "S", "Mandarake auction": "A", "eBay": "E"}
+# A cel's or a sighting's state: its word and the badge tone, for pages and phone alike.
+STATES = {
+    "new": {"word": "New", "tone": "ok"},
+    "for_sale": {"word": "For sale", "tone": "ok"},
+    "gone": {"word": "Gone", "tone": "warn"},
+}
+
+
+# The rest of the words a page shows, for pages and phone alike.
+ALL = "All"  # a filter's no-filter choice
+NO_PHOTO = "No photo"  # a tile with no picture
+NO_PHOTOS = "No photo."  # a cel's page with no photos
+GAINAX = "GAINAX"  # on a tile
+GAINAX_KIND = "GAINAX limited reproduction"  # after the kind on a cel's page
+NO_PRICE = "No price"  # a tile with no price
+
+
+def site(source: str) -> str:
+    """Where a sighting's link opens: Yahoo's listings open on Buyee."""
+    return "Buyee" if source == "Yahoo" else source
+
+
+def details(x) -> str:
+    """A sighting's sale terms."""
+    return x["info"] or ("auction" if x["auction"] else "fixed price")
+
+
+def state(available, new: bool = False) -> str:
+    return "new" if new else ("for_sale" if available else "gone")
+
+
+def tile_days(c: dict, new: bool = False) -> str | None:
+    """A tile's days on the market; None where the tile shows its New or Gone badge instead.
+    ``new`` is the tile's grid flag (new, or new if for sale)."""
+    return f"{c['days']}d" if c["available"] and not new else None
 
 
 def parse_ts(s: str | None) -> dt.datetime | None:
@@ -108,8 +152,114 @@ def cel_view(db: DB, row) -> dict:
         days=days_between(row["first_seen"], None if row["available"] else row["last_seen"]),
         label=FRANCHISES.get(row["franchise"], {}).get("label", row["franchise"]),
         title=row["title_en"] or row["title_jp"],
+        code=f"{CODES.get(best.get('source', ''), '–')}-{row['id']:04d}",
+    )
+    c.update(
+        tile_kind=None if row["kind"] == "cel" else row["kind"],  # a plain cel says nothing
+        gainax_word=GAINAX if row["gainax"] else None,
+        kind_text=row["kind"].capitalize() + (f", {GAINAX_KIND}" if row["gainax"] else ""),
+        on_market=f"{c['days']} day{'' if c['days'] == 1 else 's'}",
     )
     return c
+
+
+def catalogue_where(f: dict) -> tuple[str, list]:
+    """The catalogue's filter as SQL. Values outside the known sets are ignored here; the phone's
+    route refuses them before this."""
+    where, args = ["c.rejected = 0"], []
+    if f["franchise"] in FRANCHISES:
+        where.append("c.franchise = ?")
+        args.append(f["franchise"])
+    if f["kind"] in KINDS:
+        where.append("c.kind = ?")
+        args.append(f["kind"])
+    if f["show"] == "available":
+        where.append("c.available = 1")
+    elif f["show"] == "gone":
+        where.append("c.available = 0")
+    if f["source"] in SOURCES:
+        where.append(
+            "EXISTS (SELECT 1 FROM listings l WHERE l.cel_id = c.id AND l.ok = 1"
+            " AND l.source = ?" + (" AND l.active = 1" if f["show"] == "available" else "") + ")"
+        )
+        args.append(f["source"])
+    return " AND ".join(where), args
+
+
+def catalogue_rows(db: DB, f: dict, limit: int = -1, offset: int = 0) -> list:
+    """The cels the catalogue shows for filter ``f``, in its sort; ``limit`` -1 is all."""
+    where, args = catalogue_where(f)
+    # The live price, or for a cel no longer for sale its last known one.
+    price = (
+        "COALESCE((SELECT MIN(l.yen) FROM listings l WHERE l.cel_id = c.id AND l.ok = 1"
+        " AND l.active = 1), (SELECT MIN(l.yen) FROM listings l WHERE l.cel_id = c.id"
+        " AND l.ok = 1))"
+    )
+    order = {
+        "newest": "c.first_seen DESC",
+        "longest": "c.first_seen ASC",
+        "price": f"{price} IS NULL, {price} ASC",
+        "price_desc": f"{price} DESC",
+    }.get(f["sort"], "c.first_seen DESC")
+    return db.all(
+        f"SELECT c.* FROM cels c WHERE {where} ORDER BY {order}, c.id DESC LIMIT ? OFFSET ?",
+        *args,
+        limit,
+        offset,
+    )  # nosec B608
+
+
+def catalogue_count(db: DB, f: dict) -> int:
+    where, args = catalogue_where(f)
+    return int(db.one(f"SELECT COUNT(*) n FROM cels c WHERE {where}", *args)["n"])  # nosec B608
+
+
+def franchise_counts(db: DB) -> dict[str, int]:
+    return {
+        r["franchise"]: r["n"]
+        for r in db.all(
+            "SELECT franchise, COUNT(*) n FROM cels WHERE available = 1 AND rejected = 0"
+            " GROUP BY franchise"
+        )
+    }
+
+
+def today_view(db: DB) -> dict:
+    """What Today shows: cels new since the digest, the last digest and what it carried."""
+    fresh = [cel_view(db, r) for r in sweep.new_since_digest(db)]
+    last = db.one("SELECT * FROM digests ORDER BY id DESC LIMIT 1")
+    sent = []
+    if last:
+        sent = [
+            cel_view(db, r)
+            for r in db.all(
+                "SELECT * FROM cels WHERE digest_id = ? AND rejected = 0 ORDER BY first_seen DESC",
+                last["id"],
+            )
+        ]
+    total = db.one("SELECT COUNT(*) n FROM cels WHERE available = 1 AND rejected = 0")
+    return {"fresh": fresh, "sent": sent, "digest": last, "available": total["n"] if total else 0}
+
+
+def cel_detail(db: DB, cel_id: int) -> dict | None:
+    """One cel with every sighting's price history and the distinct photos; None if unknown."""
+    row = db.one("SELECT * FROM cels WHERE id = ?", cel_id)
+    if not row:
+        return None
+    c = cel_view(db, row)
+    history = {}
+    for x in c["listings"]:
+        history[x["id"]] = [
+            dict(p)
+            for p in db.all(
+                "SELECT seen, yen FROM prices WHERE listing_id = ? ORDER BY seen", x["id"]
+            )
+        ]
+    photos = []
+    for x in c["listings"]:
+        if x["image"] and x["image"] not in photos:
+            photos.append(x["image"])
+    return {"c": c, "history": history, "photos": photos}
 
 
 def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False) -> FastAPI:
@@ -135,6 +285,15 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         yen=yen, gbp=gbp, in_gbp=in_gbp, ago=ago, local=lambda v: local_time(v, s.common.timezone)
     )
     tpl.env.globals.update(
+        states=STATES,
+        tile_days=tile_days,
+        all_label=ALL,
+        no_photo=NO_PHOTO,
+        no_photos=NO_PHOTOS,
+        no_price=NO_PRICE,
+        site=site,
+        details=details,
+        state=state,
         version=s.common.version,
         franchises=FRANCHISES,
         schedule=s.schedule,
@@ -166,27 +325,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
 
     @app.get("/today", response_class=HTMLResponse)
     def today(request: Request):
-        fresh = [cel_view(db, r) for r in sweep.new_since_digest(db)]
-        last = db.one("SELECT * FROM digests ORDER BY id DESC LIMIT 1")
-        sent = []
-        if last:
-            sent = [
-                cel_view(db, r)
-                for r in db.all(
-                    "SELECT * FROM cels WHERE digest_id = ? AND rejected = 0 ORDER BY first_seen DESC",
-                    last["id"],
-                )
-            ]
-        total = db.one("SELECT COUNT(*) n FROM cels WHERE available = 1 AND rejected = 0")
-        return page(
-            request,
-            "today.html",
-            "today",
-            fresh=fresh,
-            sent=sent,
-            digest=last,
-            available=total["n"] if total else 0,
-        )
+        return page(request, "today.html", "today", **today_view(db))
 
     @app.get("/catalogue", response_class=HTMLResponse)
     def catalogue(
@@ -197,80 +336,27 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         sort: str = "newest",
         show: str = "available",
     ):
-        where, args = ["c.rejected = 0"], []
-        if franchise in FRANCHISES:
-            where.append("c.franchise = ?")
-            args.append(franchise)
-        if kind in KINDS:
-            where.append("c.kind = ?")
-            args.append(kind)
-        if show == "available":
-            where.append("c.available = 1")
-        elif show == "gone":
-            where.append("c.available = 0")
-        if source in SOURCES:
-            where.append(
-                "EXISTS (SELECT 1 FROM listings l WHERE l.cel_id = c.id AND l.ok = 1"
-                " AND l.source = ?" + (" AND l.active = 1" if show == "available" else "") + ")"
-            )
-            args.append(source)
-        # The live price, or for a cel no longer for sale its last known one.
-        price = (
-            "COALESCE((SELECT MIN(l.yen) FROM listings l WHERE l.cel_id = c.id AND l.ok = 1"
-            " AND l.active = 1), (SELECT MIN(l.yen) FROM listings l WHERE l.cel_id = c.id"
-            " AND l.ok = 1))"
-        )
-        order = {
-            "newest": "c.first_seen DESC",
-            "longest": "c.first_seen ASC",
-            "price": f"{price} IS NULL, {price} ASC",
-            "price_desc": f"{price} DESC",
-        }.get(sort, "c.first_seen DESC")
-        rows = db.all(
-            f"SELECT c.* FROM cels c WHERE {' AND '.join(where)} ORDER BY {order}", *args
-        )  # nosec B608
-        cels = [cel_view(db, r) for r in rows]
-        counts = {
-            r["franchise"]: r["n"]
-            for r in db.all(
-                "SELECT franchise, COUNT(*) n FROM cels WHERE available = 1 AND rejected = 0 GROUP BY franchise"
-            )
-        }
+        f = {"franchise": franchise, "source": source, "kind": kind, "sort": sort, "show": show}
+        cels = [cel_view(db, r) for r in catalogue_rows(db, f)]
         return page(
             request,
             "catalogue.html",
             "catalogue",
             cels=cels,
-            counts=counts,
-            f={"franchise": franchise, "source": source, "kind": kind, "sort": sort, "show": show},
+            counts=franchise_counts(db),
+            f=f,
             sources=SOURCES,
             kinds=KINDS,
             sorts=SORTS,
+            shows=SHOWS,
         )
 
     @app.get("/cel/{cel_id}", response_class=HTMLResponse)
     def cel(request: Request, cel_id: int):
-        row = db.one("SELECT * FROM cels WHERE id = ?", cel_id)
-        if not row:
+        d = cel_detail(db, cel_id)
+        if not d:
             raise HTTPException(404, "no such cel")
-        c = cel_view(db, row)
-        history = {}
-        for x in c["listings"]:
-            history[x["id"]] = [
-                dict(p)
-                for p in db.all(
-                    "SELECT seen, yen FROM prices WHERE listing_id = ? ORDER BY seen", x["id"]
-                )
-            ]
-            try:
-                x["v"] = json.loads(x["verdict"]) if x["verdict"] else {}
-            except json.JSONDecodeError:
-                x["v"] = {}
-        photos = []
-        for x in c["listings"]:
-            if x["image"] and x["image"] not in photos:
-                photos.append(x["image"])
-        return page(request, "cel.html", "catalogue", c=c, history=history, photos=photos)
+        return page(request, "cel.html", "catalogue", **d)
 
     @app.get("/log", response_class=HTMLResponse)
     def log_page(request: Request):
@@ -309,11 +395,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
 
     @app.post("/sweep")
     def sweep_now():
-        if sweep.BUSY.is_set():
-            return RedirectResponse("/log", status_code=303)
-        threading.Thread(
-            target=sweep.run, args=(db, s), kwargs={"trigger": "manual"}, daemon=True
-        ).start()
+        sweep.start(db, s)
         return RedirectResponse("/log", status_code=303)
 
     @app.get("/img/{name}")
@@ -337,6 +419,8 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             "cels_available": cels["a"] if cels else 0,
         }
 
+    mount_phone(app, s, db, in_gbp, start_scheduler)
+
     # A sweep counts only when it read something; a run that searched nothing is not a success.
     metrics.mount(
         app,
@@ -354,3 +438,166 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             # A fresh volume, or a restart that cost the last scheduled sweep: run it now.
             threading.Thread(target=sweep.run, args=(db, s, "start"), daemon=True).start()
     return app
+
+
+# Each filter the catalogue takes, with its values and their words; "" is "All".
+FILTERS: dict[str, dict[str, str]] = {
+    "franchise": {k: v.get("label", k) for k, v in FRANCHISES.items()},
+    "source": {x: x for x in SOURCES},
+    "kind": KINDS,
+    "show": SHOWS,
+    "sort": SORTS,
+}
+DEFAULTS = {"franchise": "", "source": "", "kind": "", "show": "available", "sort": "newest"}
+
+
+def read_filters(request: Request) -> dict[str, str]:
+    """The catalogue's filter from the query; an unknown value is a 400, never ignored."""
+    f = dict(DEFAULTS)
+    for key, known in FILTERS.items():
+        value = request.query_params.get(key)
+        if value is None or (value == "" and DEFAULTS[key] == ""):
+            continue
+        if value not in known:
+            raise api.Problem(400, f"{key} must be one of: {', '.join(known)}")
+        f[key] = value
+    return f
+
+
+def mount_phone(  # pylint: disable=too-many-locals
+    app: FastAPI,
+    s: Settings,
+    db: DB,
+    in_gbp: Callable[..., str],
+    scheduled: bool,
+) -> None:
+    """The JSON a phone app reads, under /api/v1: the same queries and words as the pages. No
+    sign-in here; the gateway checks the phone's token before a request arrives."""
+
+    def price(yen_v, gbp_v) -> dict[str, Any]:
+        return {
+            "yen": yen_v or None,
+            "gbp": gbp_v or None,
+            "text": yen(yen_v) or gbp(gbp_v) or NO_PRICE,
+            "gbp_text": in_gbp(yen_v, gbp_v) if yen_v else None,
+        }
+
+    def picture(name: str) -> str | None:
+        return f"/img/{name}" if name else None
+
+    def card(c: dict, new: bool = False) -> dict[str, Any]:
+        st = state(c["available"], new)
+        return {
+            "id": c["id"],
+            "code": c["code"],
+            "title": c["title"],
+            "title_jp": c["title_jp"] or None,
+            "franchise": c["franchise"],
+            "franchise_label": c["label"],
+            "kind": c["kind"],
+            "kind_label": KINDS.get(c["kind"], c["kind"]),
+            "gainax": bool(c["gainax"]),
+            "available": bool(c["available"]),
+            "state": st,
+            "state_word": STATES[st]["word"],
+            "tone": STATES[st]["tone"],
+            "days": c["days"],
+            "days_label": tile_days(c, new),
+            "tile_kind": c["tile_kind"],
+            "gainax_word": c["gainax_word"],
+            "sources": c["sources"],
+            "first_seen_at": api.iso(c["first_seen"]),
+            "last_seen_at": api.iso(c["last_seen"]),
+            "picture": picture(c["image"]),
+            "no_picture_text": None if c["image"] else NO_PHOTO,
+            "price": price(c["best"].get("yen"), c["best"].get("gbp")),
+        }
+
+    @app.get("/api/v1/today")
+    def today() -> dict[str, Any]:
+        v = today_view(db)
+        d = v["digest"]
+        return {
+            "fresh": [card(c, new=True) for c in v["fresh"]],
+            "digest": (
+                {"created_at": api.iso(d["created"]), "cels": d["cels"], "result": d["result"]}
+                if d
+                else None
+            ),
+            "sent": [card(c, new=bool(c["available"])) for c in v["sent"]],
+            "available": v["available"],
+        }
+
+    @app.get("/api/v1/filters")
+    def filters() -> dict[str, Any]:
+        counts = franchise_counts(db)
+        out: dict[str, Any] = {
+            key: [{"value": k, "label": v} for k, v in known.items()]
+            for key, known in FILTERS.items()
+        }
+        for x in out["franchise"]:
+            x["for_sale"] = counts.get(x["value"], 0)
+        out["defaults"] = DEFAULTS
+        out["all_labels"] = {k: ALL for k, v in DEFAULTS.items() if v == ""}
+        return out
+
+    @app.get("/api/v1/cels")
+    def cels(request: Request) -> dict[str, Any]:
+        f = read_filters(request)
+        page = api.page_number(request)
+        rows = catalogue_rows(db, f, api.PER_PAGE, (page - 1) * api.PER_PAGE)
+        items = [card(cel_view(db, r)) for r in rows]
+        return api.paged(items, page, catalogue_count(db, f))
+
+    @app.get("/api/v1/cels/{cel_id}")
+    def cel(cel_id: str) -> dict[str, Any]:
+        if not cel_id.isascii() or not cel_id.isdigit() or len(cel_id) > 12:
+            raise api.Problem(404, "No such cel.")
+        d = cel_detail(db, int(cel_id))
+        if not d:
+            raise api.Problem(404, "No such cel.")
+        c = d["c"]
+        out = card(c)
+        out["notes"] = c["notes"] or None
+        out["photos"] = [picture(p) for p in d["photos"]]
+        out["no_photos_text"] = None if d["photos"] else NO_PHOTOS
+        out["kind_text"] = c["kind_text"]
+        out["on_market_label"] = c["on_market"]
+        out["sightings"] = [
+            {
+                "id": x["id"],
+                "source": x["source"],
+                "site": site(x["source"]),
+                "url": x["url"],
+                "active": bool(x["active"]),
+                "state": state(x["active"]),
+                "state_word": STATES[state(x["active"])]["word"],
+                "tone": STATES[state(x["active"])]["tone"],
+                "details": details(x),
+                "first_seen_at": api.iso(x["first_seen"]),
+                "last_seen_at": api.iso(x["last_seen"]),
+                "price": price(x["yen"], x["gbp"]),
+                "history": [
+                    {"seen_at": api.iso(p["seen"]), "price": price(p["yen"], None)}
+                    for p in d["history"].get(x["id"], [])
+                ],
+            }
+            for x in c["listings"]
+        ]
+        return out
+
+    @app.post("/api/v1/sweep", status_code=202)
+    def sweep_now() -> Any:
+        if not sweep.start(db, s):
+            return api.problem(422, "A sweep is already running.")
+        return JSONResponse({"started": True}, status_code=202)
+
+    api.mount(
+        app,
+        name="sakuga",
+        version=s.common.version,
+        db=db,
+        next_run=(
+            (lambda: scheduler.next_time(s.schedule, s.common.timezone)) if scheduled else None
+        ),
+    )

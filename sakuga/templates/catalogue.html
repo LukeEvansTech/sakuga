@@ -5,24 +5,22 @@
 <form class="panel filters" method="get" action="/catalogue" aria-label="Filter cels">
     <label class="field">Franchise
       <select class="input" name="franchise">
-        <option value="">All</option>
+        <option value="">{{ all_label }}</option>
         {% for k, fr in franchises.items() %}<option value="{{ k }}" {{ 'selected' if f.franchise == k }}>{{ fr.label | truncate(28, true) }}{% if counts.get(k) %} ({{ counts[k] }}){% endif %}</option>{% endfor %}
       </select></label>
     <label class="field">Site
       <select class="input" name="source">
-        <option value="">All</option>
+        <option value="">{{ all_label }}</option>
         {% for x in sources %}<option {{ 'selected' if f.source == x }}>{{ x }}</option>{% endfor %}
       </select></label>
     <label class="field">Kind
       <select class="input" name="kind">
-        <option value="">All</option>
+        <option value="">{{ all_label }}</option>
         {% for k, v in kinds.items() %}<option value="{{ k }}" {{ 'selected' if f.kind == k }}>{{ v }}</option>{% endfor %}
       </select></label>
     <label class="field">Show
       <select class="input" name="show">
-        <option value="available" {{ 'selected' if f.show == 'available' }}>For sale</option>
-        <option value="gone" {{ 'selected' if f.show == 'gone' }}>No longer for sale</option>
-        <option value="all" {{ 'selected' if f.show == 'all' }}>Everything</option>
+        {% for k, v in shows.items() %}<option value="{{ k }}" {{ 'selected' if f.show == k }}>{{ v }}</option>{% endfor %}
       </select></label>
     <label class="field">Sort
       <select class="input" name="sort">

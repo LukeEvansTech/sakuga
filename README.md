@@ -75,3 +75,7 @@ Docker: `docker build -t sakuga .` then
 `/cel/<id>` (photos, every sighting, price history), `/log` (each sweep and its sources),
 `/digest/last` (the last daily email, with linked photos),
 `/health`, `/metrics`. The UI has no login: run it behind an internal-only route.
+
+The same views as JSON for a phone app, under `/api/v1`: `status`, `runs?page=`, `today`,
+`filters`, `cels?franchise=&source=&kind=&show=&sort=&page=`, `cels/<id>`, and `POST sweep`.
+`tests/fixtures/phone/` holds an exact answer for each.

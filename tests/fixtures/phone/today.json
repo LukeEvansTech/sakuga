@@ -1,0 +1,102 @@
+{
+  "fresh": [
+    {
+      "id": 3,
+      "code": "S-0003",
+      "title": "Example cel of a red unit",
+      "title_jp": null,
+      "franchise": "eva",
+      "franchise_label": "Eva",
+      "kind": "cel",
+      "kind_label": "Cel",
+      "gainax": true,
+      "available": true,
+      "state": "new",
+      "state_word": "New",
+      "tone": "ok",
+      "days": 0,
+      "days_label": null,
+      "tile_kind": null,
+      "gainax_word": "GAINAX",
+      "sources": ["Mandarake"],
+      "first_seen_at": "2026-01-03T07:00:00Z",
+      "last_seen_at": "2026-01-03T09:00:00Z",
+      "picture": null,
+      "no_picture_text": "No photo",
+      "price": {
+        "yen": 30000,
+        "gbp": null,
+        "text": "¥30,000",
+        "gbp_text": "£150"
+      }
+    }
+  ],
+  "digest": {
+    "created_at": "2026-01-02T08:00:00Z",
+    "cels": 2,
+    "result": "sent"
+  },
+  "sent": [
+    {
+      "id": 2,
+      "code": "E-0002",
+      "title": "Example sketch of a brother",
+      "title_jp": null,
+      "franchise": "fma",
+      "franchise_label": "FMA",
+      "kind": "genga",
+      "kind_label": "Genga",
+      "gainax": false,
+      "available": false,
+      "state": "gone",
+      "state_word": "Gone",
+      "tone": "warn",
+      "days": 1,
+      "days_label": null,
+      "tile_kind": "genga",
+      "gainax_word": null,
+      "sources": [],
+      "first_seen_at": "2026-01-01T09:00:00Z",
+      "last_seen_at": "2026-01-02T09:00:00Z",
+      "picture": null,
+      "no_picture_text": "No photo",
+      "price": {
+        "yen": null,
+        "gbp": 40.0,
+        "text": "£40",
+        "gbp_text": null
+      }
+    },
+    {
+      "id": 1,
+      "code": "Y-0001",
+      "title": "Example pilot in a hangar",
+      "title_jp": "セル画\u3000例",
+      "franchise": "eva",
+      "franchise_label": "Eva",
+      "kind": "cel",
+      "kind_label": "Cel",
+      "gainax": false,
+      "available": true,
+      "state": "new",
+      "state_word": "New",
+      "tone": "ok",
+      "days": 2,
+      "days_label": null,
+      "tile_kind": null,
+      "gainax_word": null,
+      "sources": ["Mercari", "Yahoo"],
+      "first_seen_at": "2026-01-01T08:00:00Z",
+      "last_seen_at": "2026-01-03T09:00:00Z",
+      "picture": "/img/a1b2c3d4e5f6a1b2c3d4e5f6.jpg",
+      "no_picture_text": null,
+      "price": {
+        "yen": 120000,
+        "gbp": null,
+        "text": "¥120,000",
+        "gbp_text": "£600"
+      }
+    }
+  ],
+  "available": 2
+}

@@ -1,0 +1,38 @@
+{
+  "items": [
+    {
+      "id": 2,
+      "code": "E-0002",
+      "title": "Example sketch of a brother",
+      "title_jp": null,
+      "franchise": "fma",
+      "franchise_label": "FMA",
+      "kind": "genga",
+      "kind_label": "Genga",
+      "gainax": false,
+      "available": false,
+      "state": "gone",
+      "state_word": "Gone",
+      "tone": "warn",
+      "days": 1,
+      "days_label": null,
+      "tile_kind": "genga",
+      "gainax_word": null,
+      "sources": [],
+      "first_seen_at": "2026-01-01T09:00:00Z",
+      "last_seen_at": "2026-01-02T09:00:00Z",
+      "picture": null,
+      "no_picture_text": "No photo",
+      "price": {
+        "yen": null,
+        "gbp": 40.0,
+        "text": "£40",
+        "gbp_text": null
+      }
+    }
+  ],
+  "page": 1,
+  "pages": 1,
+  "per_page": 50,
+  "total": 1
+}

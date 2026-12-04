@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% from "_cels.html" import code %}
 {% block title %}{{ c.title }} · Sakuga{% endblock %}
 {% block main %}
 <header>
-  <p class="muted"><a href="/catalogue?franchise={{ c.franchise | urlencode }}">{{ c.label }}</a> / <span class="num">{{ code(c) }}</span></p>
+  <p class="muted"><a href="/catalogue?franchise={{ c.franchise | urlencode }}">{{ c.label }}</a> / <span class="num">{{ c.code }}</span></p>
   <h1>{{ c.title }}</h1>
   {% if c.title_en and c.title_jp and c.title_en != c.title_jp %}<p class="muted" lang="ja">{{ c.title_jp }}</p>{% endif %}
-  <p>{% if c.available %}<span class="badge ok">For sale</span> on {{ c.sources | join(', ') }}{% else %}<span class="badge warn">Gone</span> no longer for sale{% endif %}</p>
+  {% set st = states[state(c.available)] %}
+  <p><span class="badge {{ st.tone }}">{{ st.word }}</span> {% if c.available %}on {{ c.sources | join(', ') }}{% else %}no longer for sale{% endif %}</p>
 </header>
 
 <section class="panel">
@@ -17,7 +17,7 @@
     <li class="cell"><a class="cell-link" href="/img/{{ p }}"><span class="ph tall"><img src="/img/{{ p }}" alt="Photo {{ loop.index }} of {{ c.title }}" loading="lazy" decoding="async"></span></a></li>
     {% endfor %}
   </ul></div>
-  {% else %}<div class="state"><p class="muted">No photo.</p></div>{% endif %}
+  {% else %}<div class="state"><p class="muted">{{ no_photos }}</p></div>{% endif %}
 </section>
 
 <section class="panel">
@@ -25,8 +25,8 @@
   <div class="pad"><dl class="facts">
     <dt>Price now</dt><dd>{% if c.best.yen %}<span class="num">{{ c.best.yen | yen }}</span> <small class="muted num">{{ c.best.yen | in_gbp(c.best.gbp) }}</small>{% else %}<span class="num">{{ c.best.gbp | gbp or 'Not shown' }}</span>{% endif %}</dd>
     <dt>First seen</dt><dd class="num">{{ c.first_seen | local }}</dd>
-    <dt>On the market</dt><dd><span class="num">{{ c.days }}</span> day{{ '' if c.days == 1 else 's' }}</dd>
-    <dt>Kind</dt><dd>{{ c.kind | capitalize }}{% if c.gainax %}, GAINAX limited reproduction{% endif %}</dd>
+    <dt>On the market</dt><dd class="num">{{ c.on_market }}</dd>
+    <dt>Kind</dt><dd>{{ c.kind_text }}</dd>
   </dl>
   {% if c.notes %}<p class="muted">{{ c.notes }}</p>{% endif %}</div>
 </section>
@@ -41,10 +41,10 @@
     <tr>
       <td>{{ x.source }}</td>
       <td class="r" data-label="Price">{% if x.yen %}<span class="num">{{ x.yen | yen }}</span> <small class="muted num">{{ x.yen | in_gbp(x.gbp) }}</small>{% else %}<span class="num">{{ x.gbp | gbp }}</span>{% endif %}</td>
-      <td data-label="Status">{% if x.active %}<span class="badge ok">For sale</span>{% else %}<span class="badge warn">Gone</span>{% endif %}</td>
-      <td data-label="Details"><small class="muted">{{ x.info or ('auction' if x.auction else 'fixed price') }} · seen {{ x.first_seen | local }}{% if not x.active %} · gone {{ x.last_seen | local }}{% endif %}</small>
+      {% set st = states[state(x.active)] %}<td data-label="Status"><span class="badge {{ st.tone }}">{{ st.word }}</span></td>
+      <td data-label="Details"><small class="muted">{{ details(x) }} · seen {{ x.first_seen | local }}{% if not x.active %} · gone {{ x.last_seen | local }}{% endif %}</small>
         {% if h | length > 1 %}<br><small class="muted num">{% for p in h %}{{ p.yen | yen }} ({{ p.yen | in_gbp }}){{ ' → ' if not loop.last }}{% endfor %}</small>{% endif %}</td>
-      <td data-label="Link"><a class="btn" href="{{ x.url }}" rel="noopener noreferrer" target="_blank">Open on {{ 'Buyee' if x.source == 'Yahoo' else x.source }}</a></td>
+      <td data-label="Link"><a class="btn" href="{{ x.url }}" rel="noopener noreferrer" target="_blank">Open on {{ site(x.source) }}</a></td>
     </tr>
     {% endfor %}
     </tbody>
