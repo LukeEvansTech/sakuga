@@ -309,7 +309,7 @@ def test_pages_show_the_words_the_phone_is_sent(made):
         assert (body["no_photos_text"] is None) == (body["photos"] != [])
         if body["no_photos_text"]:
             assert f'<p class="muted">{body["no_photos_text"]}</p>' in page
-    assert c.get("/catalogue").text.count('<option value="">All</option>') == 3
+    assert c.get("/catalogue").text.count('<option value="" selected>All</option>') == 3
     assert c.get("/api/v1/filters").json()["all_labels"] == {
         "franchise": "All",
         "source": "All",
