@@ -27,6 +27,9 @@ class Settings:
         default_factory=lambda: env_str("SAKUGA_EBAY_MARKETPLACE", "EBAY_GB")
     )
     tries: int = field(default_factory=lambda: env_int("SAKUGA_TRIES", 3))
+    # Names the pages answer to besides the public URL's, comma-separated. With neither set,
+    # any Host is answered.
+    allowed_hosts: str = field(default_factory=lambda: env_str("SAKUGA_ALLOWED_HOSTS"))
     headless: bool = field(default_factory=lambda: os.environ.get("SAKUGA_HEADLESS", "1") != "0")
 
     @property

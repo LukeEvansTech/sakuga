@@ -181,7 +181,8 @@ def test_migration_marks_what_pushover_announced(tmp_path):
 
 def test_web_copy(mailed):  # pylint: disable=redefined-outer-name
     s, db = mailed
-    c = TestClient(create_app(s, db))
+    # The host check is on: the public URL is set for the mail's links.
+    c = TestClient(create_app(s, db), base_url=s.common.public_url)
     assert c.get("/digest/last").status_code == 404
     assert "Not sent yet" in c.get("/log").text
     mail.run(db, s)
