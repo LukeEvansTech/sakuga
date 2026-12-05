@@ -30,9 +30,22 @@ def test_pages_render(env):
         assert r.status_code == 200, path
     assert "Rei Ayanami 2" in c.get("/today").text
     assert "Rei Ayanami 1" not in c.get("/today").text  # the baseline is not news
-    missing = c.get("/cel/99")
+    browser = {"accept": "text/html"}
+    missing = c.get("/cel/99", headers=browser)
     assert missing.status_code == 404
-    assert "No such cel" in missing.text and 'href="/catalogue"' in missing.text
+    assert "Page not found" in missing.text and "No such cel." in missing.text
+    assert 'href="/today"' in missing.text  # the shared page's button home
+    nowhere = c.get("/no-such-page", headers=browser)
+    assert nowhere.status_code == 404 and "Page not found" in nowhere.text
+    nodigest = c.get("/digest/last", headers=browser)
+    assert nodigest.status_code == 404 and "No digest email sent yet." in nodigest.text
+    api_miss = c.get("/api/v1/cels/99", headers=browser)
+    assert api_miss.status_code == 404 and api_miss.json() == {"error": "No such cel."}
+    assert (
+        c.get("/api/v1/nowhere", headers=browser)
+        .headers["content-type"]
+        .startswith("application/json")
+    )
     assert c.get("/img/../sakuga.db").status_code == 404
     m = c.get("/metrics").text
     assert "sakuga_last_success_timestamp_seconds 0" in m and "sakuga_cels 3" in m

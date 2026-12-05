@@ -3,10 +3,8 @@
 {% import "fieldkit_page.html" as fkp %}
 {% block title %}Today{% endblock %}
 {% block main %}
-<header>
-  <h1>{{ fkp.count(fresh | length, "new cel") }}</h1>
-  <p class="muted">Since {% if digest %}the digest, {{ fkp.when(digest.created) }}{% else %}the catalogue began{% endif %}. <span class="num">{{ available }}</span> for sale in all.</p>
-</header>
+{% set since %}Since {% if digest %}the digest, {{ fkp.when(digest.created) }}{% else %}the catalogue began{% endif %}. <span class="num">{{ fkp.count(available, sep=true) }}</span> for sale in all.{% endset %}
+{{ fkp.page_head(fkp.count(fresh | length, "new cel"), level=1, sub=since) }}
 {% if last_run and last_run.status == 'failed' %}
 <div class="panel">{{ fkp.failed("the sites", last_run.error or "It read nothing.", "See the log", "/log") }}</div>
 {% endif %}

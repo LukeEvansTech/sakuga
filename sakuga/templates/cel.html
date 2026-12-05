@@ -3,13 +3,10 @@
 {% import "fieldkit_page.html" as fkp %}
 {% block title %}{{ c.title }}{% endblock %}
 {% block main %}
-<header>
-  <p class="muted"><a href="/catalogue?franchise={{ c.franchise | urlencode }}">{{ c.label }}</a> / <span class="num">{{ c.code }}</span></p>
-  <h1>{{ c.title }}</h1>
-  {% if c.title_en and c.title_jp and c.title_en != c.title_jp %}<p class="muted" lang="ja">{{ c.title_jp }}</p>{% endif %}
-  {% set st = states[state(c.available)] %}
-  <p>{{ fkp.badge(st.word, st.tone) }} {% if c.available %}on {{ c.sources | join(', ') }}{% else %}no longer for sale{% endif %}</p>
-</header>
+{% set jp %}{% if c.title_en and c.title_jp and c.title_en != c.title_jp %}<span lang="ja">{{ c.title_jp }}</span>{% endif %}{% endset %}
+{{ fkp.page_head(c.title, level=1, sub=jp, crumbs=[(c.label, "/catalogue?franchise=" ~ (c.franchise | urlencode)), (c.code, "")]) }}
+{% set st = states[state(c.available)] %}
+<p>{{ fkp.badge(st.word, st.tone) }} {% if c.available %}on {{ c.sources | join(', ') }}{% else %}no longer for sale{% endif %}</p>
 
 <section class="panel">
   {{ fkp.panel_head("Photos", photos | length) }}
