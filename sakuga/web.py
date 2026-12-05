@@ -349,7 +349,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
     def cel(request: Request, cel_id: int):
         d = cel_detail(db, cel_id)
         if not d:
-            raise HTTPException(404, "No such cel.")
+            raise pages.not_found("Cel not found", "Open the Catalogue", "/catalogue")
         return page(request, "cel.html", "catalogue", **d)
 
     @app.get("/log", response_class=HTMLResponse)
@@ -386,7 +386,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
     def digest_last():
         html = db.get(mail.LAST_HTML, "")
         if not html:
-            raise HTTPException(404, "No digest email sent yet.")
+            raise pages.not_found("No digest email sent yet", "Open the Log", "/log")
         return HTMLResponse(html)
 
     @app.post("/sweep")
