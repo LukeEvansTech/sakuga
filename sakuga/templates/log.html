@@ -4,7 +4,7 @@
 {# no script: the page reloads itself while a sweep runs, so the log keeps moving #}
 {% block head %}{% if running %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block main %}
-{% call fkp.page_head("Log") %}<form method="post" action="/sweep"><button class="btn primary" type="submit" {{ 'disabled' if running }}>{{ 'Sweeping…' if running else 'Sweep now' }}</button></form>{% endcall %}
+{% call fkp.page_head("Log", level=1) %}<form method="post" action="/sweep"><button class="btn primary" type="submit" {{ 'disabled' if running }}>{{ 'Sweeping…' if running else 'Sweep now' }}</button></form>{% endcall %}
 <div class="panel"><div class="pad"><dl class="facts">
   <dt>Last sweep</dt><dd>{% if last_run %}{{ fkp.run_badge(last_run.status) }} {{ fkp.when(last_run.finished) }}{% else %}None yet{% endif %}</dd>
   <dt>LLM, last 30 days</dt><dd class="num">{{ spend.n }} calls · ${{ '%.2f' % spend.c }}</dd>
@@ -27,11 +27,11 @@
         {% if r.sources %}<details><summary><small class="muted">{{ fkp.count(r.sources | length, "search", "searches") }}</small></summary>
           <small class="muted">{% for x in r.sources %}{{ x.name }}: {% if x.count is none %}failed{% else %}{{ x.count }}{% endif %}, {{ x.seconds }}s{% if x.error %} ({{ x.error }}){% endif %}<br>{% endfor %}</small>
         </details>{% endif %}</td>
-      <td class="r num" data-label="Listings">{{ r.listings }}</td>
+      <td class="r num" data-label="Listings">{{ fkp.count(r.listings, sep=true) if r.listings is not none }}</td>
       <td class="r num" data-label="Kept">{{ r.kept }}</td>
       <td class="r num" data-label="New">{{ r.new_cels }}</td>
       <td class="r num" data-label="LLM">{{ r.llm_calls }}</td>
-      <td class="r num" data-label="Time">{% if r.seconds is not none %}{{ r.seconds // 60 }}:{{ '%02d' % (r.seconds % 60) }}{% else %}–{% endif %}</td>
+      <td class="r num" data-label="Time">{{ r.seconds | duration(true) if r.seconds is not none else '–' }}</td>
     </tr>
     {% endfor %}
     </tbody>

@@ -3,6 +3,7 @@
 {% import "fieldkit_page.html" as fkp %}
 {% block title %}Catalogue{% endblock %}
 {% block main %}
+{{ fkp.page_head("Catalogue", cels | length, "cel", level=1, sep=true) }}
 {% set ns = namespace(franchises=[]) %}
 {% for k, fr in franchises.items() %}
 {% set ns.franchises = ns.franchises + [(k, (fr.label | truncate(28, true)) ~ (' (%d)' % counts[k] if counts.get(k) else ''))] %}
@@ -15,7 +16,6 @@
   {{ fkp.select("sort", "Sort", sorts.items(), f.sort) }}
   {{ fkp.buttons("/catalogue" if f != defaults else "") }}
 </form>
-<p class="muted">{{ fkp.count(cels | length, "cel", sep=true) }}</p>
 {% if cels %}
 {{ grid(cels, 'Cels') }}
 {% elif f.show != 'all' %}
