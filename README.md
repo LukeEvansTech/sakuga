@@ -73,7 +73,7 @@ Docker: `docker build -t sakuga .` then
 ## Pages
 
 `/today` (new since the last digest, and the last digest), `/catalogue` (filters and sorts),
-`/cel/<id>` (photos, every sighting, price history), `/log` (each sweep and its sources),
+`/cel/<id>` (photos, every sighting, price history), `/runs` (each sweep and its sources),
 `/digest/last` (the last daily email, with linked photos),
 `/health`, `/metrics`. The UI has no login: run it behind an internal-only route.
 

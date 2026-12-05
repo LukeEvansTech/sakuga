@@ -1,0 +1,17 @@
+{% extends "fieldkit_runs.html" %}
+{% import "fieldkit_page.html" as p %}
+{% block after %}
+<section class="panel">
+  {{ p.panel_head("Digests", digests | length) }}
+  <div class="pad"><dl class="facts">
+    <dt>Schedule</dt><dd>{{ digest_schedule }}{% if next_digest %}, next {{ next_digest | until }}{% endif %} ({{ tz }})</dd>
+    <dt>Digest email</dt><dd>{% if not mail_on %}Not set up{% elif mail_at %}{{ p.when(mail_at) }} {{ mail_result }}{% elif mail_result %}{{ mail_result }}{% else %}Not sent yet{% endif %}{% if mail_sent %} · <a href="/digest/last">last one</a>{% endif %}</dd>
+    <dt>LLM, last 30 days</dt><dd class="num">{{ spend.n }} calls · ${{ '%.2f' % spend.c }}</dd>
+  </dl></div>
+  {% if digests %}
+  {% for d in digests %}<div class="item"><div><b>{{ p.when(d.created) }}</b><p class="muted">{{ p.count(d.cels, "cel") }} · {{ d.result }}</p></div></div>{% endfor %}
+  {% else %}
+  {{ p.empty("No digest sent yet", "It goes on its schedule (" ~ digest_schedule ~ ") once anything new has appeared.") }}
+  {% endif %}
+</section>
+{% endblock %}

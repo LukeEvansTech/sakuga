@@ -5,7 +5,7 @@ import datetime as dt
 
 import pytest
 from fastapi.testclient import TestClient
-from fieldkit import notify
+from fieldkit import notify, runs
 from sakuga import config, sweep
 from sakuga.db import DB
 from sakuga.llm import LLM
@@ -24,7 +24,7 @@ def test_pages_render(env):
         "/catalogue",
         "/catalogue?franchise=eva&sort=price&show=all",
         "/cel/2",
-        "/log",
+        "/runs",
     ):
         r = c.get(path)
         assert r.status_code == 200, path
@@ -39,7 +39,7 @@ def test_pages_render(env):
     assert nowhere.status_code == 404 and "Page not found" in nowhere.text
     nodigest = c.get("/digest/last", headers=browser)
     assert nodigest.status_code == 404 and "No digest email sent yet." in nodigest.text
-    assert 'href="/log"' in nodigest.text and "Open the Log" in nodigest.text
+    assert 'href="/runs"' in nodigest.text and "Open Runs" in nodigest.text
     api_miss = c.get("/api/v1/cels/99", headers=browser)
     assert api_miss.status_code == 404 and api_miss.json() == {"error": "No such cel."}
     assert (
@@ -56,7 +56,7 @@ def test_pages_use_the_shared_design_only(env):
     s, db = env
     db.run("UPDATE cels SET available = 0 WHERE id = 3")
     c = TestClient(create_app(s, db))
-    for path in ("/today", "/catalogue?show=all", "/cel/3", "/log"):
+    for path in ("/today", "/catalogue?show=all", "/cel/3", "/runs"):
         page = c.get(path).text
         assert 'data-app="sakuga"' in page and "/design/app.css" in page, path
         assert "fonts.googleapis" not in page and "/static/app.css" not in page, path
@@ -84,7 +84,7 @@ def test_a_failed_last_sweep_is_an_error_state_on_today(env):
     )
     page = TestClient(create_app(s, db)).get("/today").text
     assert "Could not read the sites" in page and "no source read" in page
-    assert 'href="/log"' in page
+    assert 'href="/runs"' in page
 
 
 def test_digest_email_result_splits_into_its_time_and_word():
@@ -98,22 +98,20 @@ def test_digest_email_result_splits_into_its_time_and_word():
     }
 
 
-def test_log_reloads_itself_only_while_sweeping(env):
+def test_runs_reloads_itself_only_while_sweeping(env):
     s, db = env
     c = TestClient(create_app(s, db))
-    assert 'http-equiv="refresh"' not in c.get("/log").text
-    sweep.BUSY.set()
-    try:
-        assert 'http-equiv="refresh"' in c.get("/log").text
-    finally:
-        sweep.BUSY.clear()
+    assert 'http-equiv="refresh"' not in c.get("/runs").text
+    with runs.only(db):
+        assert 'http-equiv="refresh"' in c.get("/runs").text
 
 
-def test_log_words_the_schedule(env):
+def test_runs_words_the_schedule(env):
     s, db = env
     s = dataclasses.replace(s, schedule="*/30 * * * *", digest_schedule="0 8 * * *")
-    page = TestClient(create_app(s, db)).get("/log").text
-    assert "Sweeps every 30 minutes" in page and "digest daily at 08:00" in page
+    page = TestClient(create_app(s, db)).get("/runs").text
+    assert "every 30 minutes" in page and "Next run in " in page
+    assert "daily at 08:00" in page  # the digest's, in its own panel
     assert "*/30" not in page
 
 

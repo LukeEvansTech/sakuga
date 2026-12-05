@@ -18,8 +18,8 @@ CROSS = [
     {"sec-fetch-site": "cross-site"},
     {"origin": "null"},
 ]
-# Every write there is: the page's Sweep now button and the phone's.
-WRITES = ["/sweep", "/api/v1/sweep"]
+# Every write there is: the Runs page's Run now button and the phone's Sweep now.
+WRITES = ["/runs/now", "/api/v1/sweep"]
 
 
 def build(tmp_path, monkeypatch, **env):
@@ -92,8 +92,8 @@ def test_a_write_from_our_own_page_is_accepted(guarded):
     app, _, started = guarded
     client = TestClient(app, base_url=OURS)
     ours = {"origin": OURS, "sec-fetch-site": "same-origin"}
-    got = client.post("/sweep", headers=ours, follow_redirects=False)
-    assert got.status_code == 303 and got.headers["location"] == "/log"
+    got = client.post("/runs/now", headers=ours, follow_redirects=False)
+    assert got.status_code == 303 and got.headers["location"] == "/runs?run=started"
     assert started == ["manual"]
 
 
@@ -102,5 +102,5 @@ def test_a_write_with_no_browser_headers_is_accepted(guarded):
     app, _, started = guarded
     client = TestClient(app, base_url=OURS)
     assert client.post("/api/v1/sweep").status_code == 202
-    assert client.post("/sweep", follow_redirects=False).status_code == 303
+    assert client.post("/runs/now", follow_redirects=False).status_code == 303
     assert started == ["manual", "manual"]

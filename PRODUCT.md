@@ -35,7 +35,7 @@ it once. Marketplace saved searches alert on every relist.
 ## Capabilities and Constraints
 
 - Pages: Today (new since the last digest, and the last digest), Catalogue (everything available),
-  Cel (all photos and sightings, price history, notes), Log (each sweep and its sources).
+  Cel (all photos and sightings, price history, notes), Runs (each sweep and its sources).
 - Server-rendered FastAPI + Jinja, the shared fieldkit design, no style sheet or script of its own.
 - Listing photos are stored by the app; their quality and crop vary by seller.
 - Titles are Japanese; the LLM supplies a short English title and notes, which can be missing.

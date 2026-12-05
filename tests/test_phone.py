@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from fieldkit import runs
 from sakuga import config, sweep, web
 from sakuga.db import DB
 from sakuga.web import create_app
@@ -201,10 +202,10 @@ def test_the_catalogue_pages_in_the_same_order_as_the_page(made):
     [
         ("/api/v1/cels?page=0", "Page must be a whole number from 1."),
         ("/api/v1/cels?page=x", "Page must be a whole number from 1."),
-        ("/api/v1/cels?franchise=nope", "franchise must be one of: "),
-        ("/api/v1/cels?source=Amazon", "source must be one of: Yahoo, Mercari, "),
-        ("/api/v1/cels?show=", "show must be one of: available, gone, all"),
-        ("/api/v1/cels?sort=cheapest", "sort must be one of: "),
+        ("/api/v1/cels?franchise=nope", "Franchise must be one of: "),
+        ("/api/v1/cels?source=Amazon", "Source must be one of: Yahoo, Mercari, "),
+        ("/api/v1/cels?show=", "Show must be one of: available, gone, all"),
+        ("/api/v1/cels?sort=cheapest", "Sort must be one of: "),
         ("/api/v1/runs?page=-1", "Page must be a whole number from 1."),
     ],
 )
@@ -232,7 +233,7 @@ def test_unknown_route_and_method_keep_the_error_shape(made):
 
 
 def test_sweep_now_starts_one_and_refuses_a_second(made, monkeypatch):
-    c, _ = made
+    c, db = made
     inside, release = threading.Event(), threading.Event()
 
     def slow(*_a):
@@ -249,14 +250,15 @@ def test_sweep_now_starts_one_and_refuses_a_second(made, monkeypatch):
         second = c.post("/api/v1/sweep")
         assert second.status_code == 422
         assert second.json() == fixture("refused.json")
-        assert c.post("/sweep", follow_redirects=False).status_code == 303  # the page's button
+        pressed = c.post("/runs/now", follow_redirects=False)  # the page's button
+        assert pressed.headers["location"] == "/runs?run=busy"
     finally:
         release.set()
     for _ in range(250):
-        if not sweep.BUSY.is_set():
+        if not runs.busy(db):
             break
         threading.Event().wait(0.02)
-    assert not sweep.BUSY.is_set()
+    assert not runs.busy(db)
 
 
 @pytest.mark.usefixtures("made")
@@ -335,9 +337,9 @@ def test_price_site_and_terms_words_come_from_one_place(made, monkeypatch):
     assert "Terms here" in page
 
 
-def test_the_log_page_shows_run_lengths_with_their_seconds(made):
+def test_the_runs_page_shows_run_lengths_with_their_seconds(made):
     c, _ = made
-    page = c.get("/log").text
+    page = c.get("/runs").text
     assert "3 min 10 s" in page  # the run, 07:00:00 to 07:03:10
-    assert '<details class="fold">' in page and "2 searches" in page
-    assert "Yahoo eva: 3, 12 s" in page and "Mercari eva: failed, 30 s" in page
+    assert '<details class="fold">' in page and "Sources" in page
+    assert "Yahoo eva: ok, 3 listings" in page and "Mercari eva: FAILED (TimeoutError)" in page

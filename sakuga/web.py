@@ -39,7 +39,7 @@ SHOWS = {"available": "For sale", "gone": "No longer for sale", "all": "Everythi
 TABS = [
     ("today", "Today", "/today"),
     ("catalogue", "Catalogue", "/catalogue"),
-    ("log", "Log", "/log"),
+    ("runs", "Runs", "/runs"),
 ]
 CODES = {"Yahoo": "Y", "Mercari": "M", "Mandarake": "S", "Mandarake auction": "A", "eBay": "E"}
 # A cel's or a sighting's state: its word and the badge tone, for pages and phone alike.
@@ -305,13 +305,16 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
 
     def page(request: Request, name: str, nav: str, **ctx) -> HTMLResponse:
         last = db.one("SELECT * FROM runs WHERE status != 'running' ORDER BY id DESC LIMIT 1")
-        running = sweep.BUSY.is_set()
+        running = runs.busy(db)
         return tpl.TemplateResponse(
             request, name, {"nav": nav, "last_run": last, "running": running, **ctx}
         )
 
     def next_time(expr: str):
         return scheduler.next_time(expr, s.common.timezone) if start_scheduler else None
+
+    def start(trigger: str) -> bool | str:
+        return sweep.start(db, s, trigger)
 
     @app.get("/", include_in_schema=False)
     def root():
@@ -352,47 +355,44 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             raise pages.not_found("Cel not found", "Open the Catalogue", "/catalogue")
         return page(request, "cel.html", "catalogue", **d)
 
-    @app.get("/log", response_class=HTMLResponse)
-    def log_page(request: Request):
-        runs = [dict(r) for r in db.all("SELECT * FROM runs ORDER BY id DESC LIMIT 60")]
-        for r in runs:
-            r["sources"] = [
-                dict(x)
-                for x in db.all("SELECT * FROM run_sources WHERE run_id = ? ORDER BY name", r["id"])
-            ]
-            r["failed"] = [x for x in r["sources"] if x["count"] is None]
-            end, start = parse_ts(r["finished"]), parse_ts(r["started"])
-            r["seconds"] = (end - start).seconds if end and start else None
-        digests = db.all("SELECT * FROM digests ORDER BY id DESC LIMIT 14")
-        spend = db.one(
-            "SELECT COALESCE(SUM(llm_cost),0) c, COALESCE(SUM(llm_calls),0) n FROM runs"
-            " WHERE started >= datetime('now','-30 days')"
-        )
-        return page(
-            request,
-            "log.html",
-            "log",
-            runs=runs,
-            digests=digests,
-            spend=spend,
-            mail_on=s.common.mail_on,
+    def runs_context(_request: Request) -> dict:
+        """The Runs page's own panels: digests and LLM spend, after the table."""
+        return {
+            "nav": "runs",
+            "digests": db.all("SELECT * FROM digests ORDER BY id DESC LIMIT 14"),
+            "spend": db.one(
+                "SELECT COALESCE(SUM(llm_cost),0) c, COALESCE(SUM(llm_calls),0) n FROM runs"
+                " WHERE started >= datetime('now','-30 days')"
+            ),
+            "mail_on": s.common.mail_on,
             **mail_result(db.get(mail.LAST_RESULT, "")),
-            mail_sent=bool(db.get(mail.LAST_HTML, "")),
-            next_sweep=next_time(s.schedule),
-            next_digest=next_time(s.digest_schedule),
-        )
+            "mail_sent": bool(db.get(mail.LAST_HTML, "")),
+            "next_digest": next_time(s.digest_schedule),
+        }
+
+    pages.runs_page(
+        app,
+        tpl,
+        db=db,
+        columns=[("Kept", "kept"), ("New", "new_cels"), ("LLM", "llm_calls")],
+        schedule=s.schedule,
+        tz=s.common.timezone,
+        template="runs.html",
+        context=runs_context,
+    )
+    pages.run_now(app, start=start)
+
+    @app.get("/log", include_in_schema=False)
+    def old_log(request: Request):
+        query = request.url.query
+        return RedirectResponse("/runs" + (f"?{query}" if query else ""), status_code=301)
 
     @app.get("/digest/last", response_class=HTMLResponse)
     def digest_last():
         html = db.get(mail.LAST_HTML, "")
         if not html:
-            raise pages.not_found("No digest email sent yet", "Open the Log", "/log")
+            raise pages.not_found("No digest email sent yet", "Open Runs", "/runs")
         return HTMLResponse(html)
-
-    @app.post("/sweep")
-    def sweep_now():
-        sweep.start(db, s)
-        return RedirectResponse("/log", status_code=303)
 
     @app.get("/img/{name}")
     def img(name: str):
@@ -415,7 +415,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             "cels_available": cels["a"] if cels else 0,
         }
 
-    mount_phone(app, s, db, in_gbp, start_scheduler)
+    mount_phone(app, s, db, in_gbp, start_scheduler, start)
 
     # A sweep counts only when it read something; a run that searched nothing is not a success.
     metrics.mount(
@@ -466,6 +466,7 @@ def mount_phone(  # pylint: disable=too-many-locals
     db: DB,
     in_gbp: Callable[..., str],
     scheduled: bool,
+    start: Callable[[str], bool | str],
 ) -> None:
     """The JSON a phone app reads, under /api/v1: the same queries and words as the pages. No
     sign-in here; the gateway checks the phone's token before a request arrives."""
@@ -584,7 +585,7 @@ def mount_phone(  # pylint: disable=too-many-locals
 
     @app.post("/api/v1/sweep", status_code=202)
     def sweep_now() -> Any:
-        if not sweep.start(db, s):
+        if start("manual") is not True:
             return api.problem(422, "A sweep is already running.")
         return JSONResponse({"started": True}, status_code=202)
 
