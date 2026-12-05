@@ -23,8 +23,6 @@ from .llm import LLM
 from .sources import UA, Raw, jobs, mercari_available, more_photos
 
 log = logging.getLogger(__name__)
-# This process is sweeping: what the pages show. The sweep lock itself is runs.only's file lock.
-BUSY = threading.Event()
 # The digest runs on its own scheduler thread: one lock covers choosing, sending and marking, so a
 # GAINAX cel cannot go out both instantly and in the digest.
 NOTIFY_LOCK = threading.Lock()
@@ -748,41 +746,21 @@ def _instant(db: DB, s: Settings) -> list[str]:
     return out
 
 
-def run(  # pylint: disable=too-many-arguments
-    db: DB,
-    s: Settings,
-    trigger: str = "schedule",
-    notify_on: bool = True,
-    llm: LLM | None = None,
-    started: threading.Event | None = None,
+def run(
+    db: DB, s: Settings, trigger: str = "schedule", notify_on: bool = True, llm: LLM | None = None
 ) -> int:
-    """One sweep. Returns the run id, or 0 when another sweep is already running. ``started`` is
-    set once this sweep holds the lock."""
+    """One sweep. Returns the run id, or 0 when another sweep is already running."""
     with runs.only(db) as mine:  # a file lock: holds against a command run by hand too
         if not mine:
             log.info("sweep already running; skipped")
             return 0
-        BUSY.set()
-        if started:
-            started.set()
-        try:
-            return _sweep(db, s, trigger, notify_on, llm)
-        finally:
-            BUSY.clear()
+        return _sweep(db, s, trigger, notify_on, llm)
 
 
-def start(db: DB, s: Settings) -> bool:
-    """Sweep now, in the background, for Sweep now on the page or the phone. False when another
-    sweep holds the lock: the lock decides, so two presses at once start one sweep."""
-    started = threading.Event()
-    t = threading.Thread(
-        target=run, args=(db, s, "manual"), kwargs={"started": started}, daemon=True
-    )
-    t.start()
-    while not started.wait(0.02):
-        if not t.is_alive():
-            return started.is_set()
-    return True
+def start(db: DB, s: Settings, trigger: str = "manual") -> bool | str:
+    """Sweep now, in the background, for Run now on the page or the phone. True once this sweep
+    holds the lock, False when another sweep does: the lock decides, so two presses start one."""
+    return runs.begin(db, lambda t: run(db, s, t) > 0, trigger)
 
 
 def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) -> int:

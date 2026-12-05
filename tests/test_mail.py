@@ -184,11 +184,11 @@ def test_web_copy(mailed):  # pylint: disable=redefined-outer-name
     # The host check is on: the public URL is set for the mail's links.
     c = TestClient(create_app(s, db), base_url=s.common.public_url)
     assert c.get("/digest/last").status_code == 404
-    assert "Not sent yet" in c.get("/log").text
+    assert "Not sent yet" in c.get("/runs").text
     mail.run(db, s)
     r = c.get("/digest/last")
     assert r.status_code == 200 and "Rei Ayanami 2" in r.text and "cid:" not in r.text
-    assert "last one" in c.get("/log").text
+    assert "last one" in c.get("/runs").text
 
 
 def test_cut_off_marking_is_reconciled(mailed):  # pylint: disable=redefined-outer-name

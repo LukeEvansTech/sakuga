@@ -3,6 +3,7 @@
 import sqlite3
 import subprocess
 import sys
+import threading
 
 import pytest
 from fastapi.testclient import TestClient
@@ -102,7 +103,7 @@ def test_old_volume_opens_reads_and_writes(tmp_path, monkeypatch):
     old_volume(s.common.db_path)
     db = DB(s.common.db_path)
     c = TestClient(create_app(s, db))
-    assert c.get("/log").status_code == 200  # reads the old stamps
+    assert c.get("/runs").status_code == 200  # reads the old stamps
     assert c.get("/metrics").text == OLD_METRICS  # byte for byte what the old code served
     assert db.one("SELECT status, finished FROM runs WHERE id = 3")["status"] == "interrupted"
     assert runs.last_success(db) == runs.parse("2026-11-20 08:35:00").timestamp()
@@ -138,7 +139,7 @@ def test_a_sweep_is_refused_while_another_holds_the_lock(env):
         assert sweep.run(db, s, notify_on=False, llm=LLM("", "", "claude")) == 0
     assert db.one("SELECT COUNT(*) n FROM runs")["n"] == 0
     assert sweep.run(db, s, notify_on=False, llm=LLM("", "", "claude")) > 0
-    assert not sweep.BUSY.is_set()  # cleared when it ends
+    assert not runs.busy(db)  # let go when it ends
 
 
 @pytest.mark.usefixtures("quiet")
@@ -183,12 +184,72 @@ def test_opening_the_database_leaves_a_live_sweep_alone(env):
     assert db.one("SELECT status FROM runs")["status"] == "interrupted"
 
 
-def test_pages_show_this_process_sweeping(env):
+def test_pages_show_a_sweep_holding_the_lock(env):
     s, db = env
     c = TestClient(create_app(s, db))
-    assert "Sweeping now" not in c.get("/log").text
-    sweep.BUSY.set()
+    assert "Sweeping now" not in c.get("/today").text
+    assert "Running now" not in c.get("/runs").text
+    with runs.only(db):  # a sweep in this process or another: the lock decides
+        assert "Sweeping now" in c.get("/today").text
+        assert "Running now" in c.get("/runs").text
+
+
+SAME = {"origin": "http://testserver", "sec-fetch-site": "same-origin"}
+
+
+@pytest.mark.usefixtures("quiet")
+def test_the_runs_page_has_the_sweep_columns(env):
+    s, db = env
+    sweep.run(db, s, notify_on=False, llm=LLM("", "", "claude"))
+    db.run("UPDATE runs SET kept = 1234, new_cels = 2, llm_calls = 7")
+    page = TestClient(create_app(s, db)).get("/runs").text
+    assert "<th>Kept</th><th>New</th><th>LLM</th>" in page
+    assert '<td data-label="Kept">1,234</td>' in page and '<td data-label="LLM">7</td>' in page
+    assert 'aria-current="page">Runs' in page and "Digests" in page and "LLM, last 30 days" in page
+
+
+def test_the_old_log_path_moves_for_good(env):
+    s, db = env
+    c = TestClient(create_app(s, db))
+    got = c.get("/log?page=2", follow_redirects=False)
+    assert got.status_code == 301 and got.headers["location"] == "/runs?page=2"
+    assert c.get("/log", follow_redirects=False).headers["location"] == "/runs"
+    assert c.post("/sweep", headers=SAME).status_code in (404, 405)  # the old button is gone
+
+
+def test_run_now_starts_a_sweep_or_says_one_is_going(env, monkeypatch):
+    s, db = env
+    inside, release = threading.Event(), threading.Event()
+
+    def slow(*_a):
+        inside.set()
+        release.wait(5)
+        return 1
+
+    monkeypatch.setattr(sweep, "_sweep", slow)
+    c = TestClient(create_app(s, db))
+    got = c.post("/runs/now", headers=SAME, follow_redirects=False)
+    assert got.status_code == 303 and got.headers["location"] == "/runs?run=started"
+    assert inside.wait(5)
     try:
-        assert "Sweeping now" in c.get("/log").text
+        again = c.post("/runs/now", headers=SAME, follow_redirects=False)
+        assert again.headers["location"] == "/runs?run=busy"
+        assert "A run is already going." in c.get("/runs?run=busy").text
     finally:
-        sweep.BUSY.clear()
+        release.set()
+
+
+def test_start_is_false_while_another_sweep_holds_the_lock(env):
+    s, db = env
+    with runs.only(db):
+        assert sweep.start(db, s) is False
+    assert db.one("SELECT COUNT(*) n FROM runs")["n"] == 0
+
+
+def test_a_cross_site_run_now_starts_nothing(env, monkeypatch):
+    s, db = env
+    started: list[str] = []
+    monkeypatch.setattr(sweep, "start", lambda *a: started.append("x") or True)
+    c = TestClient(create_app(s, db))
+    got = c.post("/runs/now", headers={"origin": "https://elsewhere.example"})
+    assert got.status_code == 403 and not started

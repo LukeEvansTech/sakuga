@@ -6,7 +6,7 @@
 {% set since %}Since {% if digest %}the digest, {{ fkp.when(digest.created) }}{% else %}the catalogue began{% endif %}. <span class="num">{{ fkp.count(available, sep=true) }}</span> for sale in all.{% endset %}
 {{ fkp.page_head(fkp.count(fresh | length, "new cel"), level=1, sub=since) }}
 {% if last_run and last_run.status == 'failed' %}
-<div class="panel">{{ fkp.failed("the sites", last_run.error or "It read nothing.", "See the log", "/log") }}</div>
+<div class="panel">{{ fkp.failed("the sites", last_run.error or "It read nothing.", "See Runs", "/runs") }}</div>
 {% endif %}
 
 {% if fresh %}
