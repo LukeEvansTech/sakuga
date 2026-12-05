@@ -4,19 +4,16 @@
 {# no script: the page reloads itself while a sweep runs, so the log keeps moving #}
 {% block head %}{% if running %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block main %}
-<header class="page-head">
-  <h1>Log</h1>
-  <form method="post" action="/sweep"><button class="btn primary" type="submit" {{ 'disabled' if running }}>{{ 'Sweeping…' if running else 'Sweep now' }}</button></form>
-</header>
+{% call fkp.page_head("Log") %}<form method="post" action="/sweep"><button class="btn primary" type="submit" {{ 'disabled' if running }}>{{ 'Sweeping…' if running else 'Sweep now' }}</button></form>{% endcall %}
 <div class="panel"><div class="pad"><dl class="facts">
   <dt>Last sweep</dt><dd>{% if last_run %}{{ fkp.run_badge(last_run.status) }} {{ fkp.when(last_run.finished) }}{% else %}None yet{% endif %}</dd>
   <dt>LLM, last 30 days</dt><dd class="num">{{ spend.n }} calls · ${{ '%.2f' % spend.c }}</dd>
-  <dt>Schedule</dt><dd>Sweeps <code>{{ schedule }}</code> · digest <code>{{ digest_schedule }}</code> ({{ tz }})</dd>
+  <dt>Schedule</dt><dd>Sweeps <code>{{ schedule }}</code>{% if next_sweep %}, next {{ next_sweep | until }}{% endif %} · digest <code>{{ digest_schedule }}</code>{% if next_digest %}, next {{ next_digest | until }}{% endif %} ({{ tz }})</dd>
   <dt>Digest email</dt><dd>{% if not mail_on %}Not set up{% elif mail_at %}{{ fkp.when(mail_at) }} {{ mail_result }}{% elif mail_result %}{{ mail_result }}{% else %}Not sent yet{% endif %}{% if mail_sent %} · <a href="/digest/last">last one</a>{% endif %}</dd>
 </dl></div></div>
 
 <section class="panel">
-  <header><h2>Sweeps</h2><span class="muted num">{{ runs | length }}</span></header>
+  {{ fkp.panel_head("Sweeps", runs | length) }}
   {% if runs %}
   <div class="scroll" tabindex="0" role="region" aria-label="Sweeps"><table class="wide-table">
     <thead><tr><th>Started</th><th>Result</th><th class="r">Listings</th><th class="r">Kept</th><th class="r">New</th><th class="r">LLM</th><th class="r">Time</th></tr></thead>
@@ -40,12 +37,12 @@
     </tbody>
   </table></div>
   {% else %}
-  {{ fkp.empty("No sweeps yet", "The first runs at the next scheduled time (" ~ schedule ~ "), or press Sweep now.") }}
+  {{ fkp.empty("No sweeps yet", "The first runs " ~ (next_sweep | until if next_sweep else "at the next scheduled time") ~ " (" ~ schedule ~ "), or press Sweep now.") }}
   {% endif %}
 </section>
 
 <section class="panel">
-  <header><h2>Digests</h2><span class="muted num">{{ digests | length }}</span></header>
+  {{ fkp.panel_head("Digests", digests | length) }}
   {% if digests %}
   {% for d in digests %}<div class="item"><div><b>{{ fkp.when(d.created) }}</b><p class="muted">{{ fkp.count(d.cels, "cel") }} · {{ d.result }}</p></div></div>{% endfor %}
   {% else %}

@@ -30,7 +30,9 @@ def test_pages_render(env):
         assert r.status_code == 200, path
     assert "Rei Ayanami 2" in c.get("/today").text
     assert "Rei Ayanami 1" not in c.get("/today").text  # the baseline is not news
-    assert c.get("/cel/99").status_code == 404
+    missing = c.get("/cel/99")
+    assert missing.status_code == 404
+    assert "No such cel" in missing.text and 'href="/catalogue"' in missing.text
     assert c.get("/img/../sakuga.db").status_code == 404
     m = c.get("/metrics").text
     assert "sakuga_last_success_timestamp_seconds 0" in m and "sakuga_cels 3" in m

@@ -312,6 +312,14 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             request, name, {"nav": nav, "last_run": last, "running": running, **ctx}
         )
 
+    def missing(request: Request, nav: str, title: str, action: str, path: str) -> HTMLResponse:
+        r = page(request, "error.html", nav, title=title, text="", action=action, path=path)
+        r.status_code = 404
+        return r
+
+    def next_time(expr: str):
+        return scheduler.next_time(expr, s.common.timezone) if start_scheduler else None
+
     @app.get("/", include_in_schema=False)
     def root():
         return RedirectResponse("/today", status_code=302)
@@ -348,7 +356,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
     def cel(request: Request, cel_id: int):
         d = cel_detail(db, cel_id)
         if not d:
-            raise HTTPException(404, "no such cel")
+            return missing(request, "catalogue", "No such cel", "Open the Catalogue", "/catalogue")
         return page(request, "cel.html", "catalogue", **d)
 
     @app.get("/log", response_class=HTMLResponse)
@@ -377,13 +385,15 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             mail_on=s.common.mail_on,
             **mail_result(db.get(mail.LAST_RESULT, "")),
             mail_sent=bool(db.get(mail.LAST_HTML, "")),
+            next_sweep=next_time(s.schedule),
+            next_digest=next_time(s.digest_schedule),
         )
 
     @app.get("/digest/last", response_class=HTMLResponse)
-    def digest_last():
+    def digest_last(request: Request):
         html = db.get(mail.LAST_HTML, "")
         if not html:
-            raise HTTPException(404, "no digest email has been sent yet")
+            return missing(request, "log", "No digest email sent yet", "Back to the log", "/log")
         return HTMLResponse(html)
 
     @app.post("/sweep")

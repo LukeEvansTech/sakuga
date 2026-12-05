@@ -12,7 +12,7 @@
 </header>
 
 <section class="panel">
-  <header><h2>Photos</h2><span class="muted num">{{ photos | length }}</span></header>
+  {{ fkp.panel_head("Photos", photos | length) }}
   {% if photos %}
   <div class="pad"><ul class="grid grid-big">
     {% for p in photos %}
@@ -23,7 +23,7 @@
 </section>
 
 <section class="panel">
-  <header><h2>The cel</h2></header>
+  {{ fkp.panel_head("The cel") }}
   <div class="pad"><dl class="facts">
     <dt>Price now</dt><dd>{{ price(c) }}</dd>
     <dt>First seen</dt><dd>{{ fkp.when(c.first_seen) }}</dd>
@@ -34,7 +34,7 @@
 </section>
 
 <section class="panel">
-  <header><h2>Sightings</h2><span class="muted num">{{ c.listings | length }}</span></header>
+  {{ fkp.panel_head("Sightings", c.listings | length) }}
   <div class="scroll" tabindex="0" role="region" aria-label="Sightings"><table class="wide-table">
     <thead><tr><th>Site</th><th class="r">Price</th><th>Status</th><th>Details</th><th>Link</th></tr></thead>
     <tbody>

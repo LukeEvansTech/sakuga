@@ -15,7 +15,7 @@
   {{ fkp.select("sort", "Sort", sorts.items(), f.sort) }}
   {{ fkp.buttons("/catalogue" if f != defaults else "") }}
 </form>
-<p class="muted">{{ fkp.count(cels | length, "cel") }}</p>
+<p class="muted">{{ fkp.count(cels | length, "cel", sep=true) }}</p>
 {% if cels %}
 {{ grid(cels, 'Cels') }}
 {% elif f.show != 'all' %}
