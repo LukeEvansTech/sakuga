@@ -10,7 +10,7 @@ from sakuga import config, sweep
 from sakuga.db import DB
 from sakuga.llm import LLM
 from sakuga.sources import Raw
-from sakuga.web import create_app, mail_result
+from sakuga.web import create_app, mail_result, schedule_words
 
 # Relative to now: retire() compares last_seen with the real clock.
 T = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
@@ -107,6 +107,36 @@ def test_log_reloads_itself_only_while_sweeping(env):
         assert 'http-equiv="refresh"' in c.get("/log").text
     finally:
         sweep.BUSY.clear()
+
+
+@pytest.mark.parametrize(
+    "expr, words",
+    [
+        ("*/30 * * * *", "every 30 minutes"),
+        ("*/1 * * * *", "every minute"),
+        ("0 */6 * * *", "every 6 hours"),
+        ("0 */1 * * *", "every hour"),
+        ("0 8 * * *", "daily at 08:00"),
+        ("5 19,7 * * *", "daily at 07:05 and 19:05"),
+        ("0 6,12,18 * * *", "daily at 06:00, 12:00 and 18:00"),
+        # Anything else is shown as written.
+        ("15 */6 * * *", "15 */6 * * *"),
+        ("0 8 * * 1-5", "0 8 * * 1-5"),
+        ("0 8-18 * * *", "0 8-18 * * *"),
+        ("5 * * * *", "5 * * * *"),
+        ("@daily", "@daily"),
+    ],
+)
+def test_schedule_words(expr, words):
+    assert schedule_words(expr) == words
+
+
+def test_log_words_the_schedule(env):
+    s, db = env
+    s = dataclasses.replace(s, schedule="*/30 * * * *", digest_schedule="0 8 * * *")
+    page = TestClient(create_app(s, db)).get("/log").text
+    assert "Sweeps every 30 minutes" in page and "digest daily at 08:00" in page
+    assert "*/30" not in page
 
 
 def test_bad_cron_stops_the_app_at_start(env):
