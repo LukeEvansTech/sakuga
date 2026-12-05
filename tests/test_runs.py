@@ -208,6 +208,16 @@ def test_the_runs_page_has_the_sweep_columns(env):
     assert 'aria-current="page">Runs' in page and "Digests" in page and "LLM, last 30 days" in page
 
 
+@pytest.mark.usefixtures("quiet")
+def test_each_source_line_says_how_long_its_search_took(env):
+    s, db = env
+    sweep.run(db, s, notify_on=False, llm=LLM("", "", "claude"))
+    db.run("UPDATE run_sources SET seconds = 75 WHERE name = 'a'")
+    page = TestClient(create_app(s, db)).get("/runs").text
+    assert "a: ok, 2 listings, 1 min 15 s" in page
+    assert "b: FAILED (Timeout), 0 s" in page
+
+
 def test_the_old_log_path_moves_for_good(env):
     s, db = env
     c = TestClient(create_app(s, db))

@@ -379,6 +379,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         tz=s.common.timezone,
         template="runs.html",
         context=runs_context,
+        source_seconds=True,
     )
     pages.run_now(app, start=start)
 
