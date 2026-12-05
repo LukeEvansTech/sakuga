@@ -333,3 +333,11 @@ def test_price_site_and_terms_words_come_from_one_place(made, monkeypatch):
         assert x["site"] == f"Site {x['source']}" and f"Open on Site {x['source']}" in page
         assert x["details"] == "Terms here"
     assert "Terms here" in page
+
+
+def test_the_log_page_shows_run_lengths_with_their_seconds(made):
+    c, _ = made
+    page = c.get("/log").text
+    assert "3 min 10 s" in page  # the run, 07:00:00 to 07:03:10
+    assert '<details class="fold">' in page and "2 searches" in page
+    assert "Yahoo eva: 3, 12 s" in page and "Mercari eva: failed, 30 s" in page

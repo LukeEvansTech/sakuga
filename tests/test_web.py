@@ -33,12 +33,13 @@ def test_pages_render(env):
     browser = {"accept": "text/html"}
     missing = c.get("/cel/99", headers=browser)
     assert missing.status_code == 404
-    assert "Page not found" in missing.text and "No such cel." in missing.text
-    assert 'href="/today"' in missing.text  # the shared page's button home
+    assert "Page not found" in missing.text and "Cel not found." in missing.text
+    assert 'href="/catalogue"' in missing.text and "Open the Catalogue" in missing.text
     nowhere = c.get("/no-such-page", headers=browser)
     assert nowhere.status_code == 404 and "Page not found" in nowhere.text
     nodigest = c.get("/digest/last", headers=browser)
     assert nodigest.status_code == 404 and "No digest email sent yet." in nodigest.text
+    assert 'href="/log"' in nodigest.text and "Open the Log" in nodigest.text
     api_miss = c.get("/api/v1/cels/99", headers=browser)
     assert api_miss.status_code == 404 and api_miss.json() == {"error": "No such cel."}
     assert (
