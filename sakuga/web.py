@@ -69,29 +69,6 @@ def details(x) -> str:
     return x["info"] or ("auction" if x["auction"] else "fixed price")
 
 
-def schedule_words(expr: str) -> str:
-    """A cron schedule in plain words, times in the zone the scheduler runs it in: ``every 30
-    minutes``, ``every 6 hours``, ``daily at 07:00 and 19:00``. Any other schedule as written."""
-    parts = expr.split()
-    if len(parts) != 5 or parts[2:] != ["*", "*", "*"]:
-        return expr
-    minute, hour = parts[:2]
-    if hour == "*" and minute.startswith("*/") and minute[2:].isdigit():
-        n = int(minute[2:])
-        return "every minute" if n == 1 else f"every {n} minutes"
-    if not minute.isdigit() or int(minute) > 59:
-        return expr
-    if hour.startswith("*/") and hour[2:].isdigit() and int(minute) == 0:
-        n = int(hour[2:])
-        return "every hour" if n == 1 else f"every {n} hours"
-    hours = hour.split(",")
-    if all(h.isdigit() and int(h) < 24 for h in hours):
-        times = [f"{int(h):02}:{int(minute):02}" for h in sorted(hours, key=int)]
-        joined = times[0] if len(times) == 1 else ", ".join(times[:-1]) + " and " + times[-1]
-        return "daily at " + joined
-    return expr
-
-
 def state(available, new: bool = False) -> str:
     return "new" if new else ("for_sale" if available else "gone")
 
@@ -319,8 +296,8 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         version=s.common.version,
         franchises=FRANCHISES,
         defaults=DEFAULTS,
-        schedule=schedule_words(s.schedule),
-        digest_schedule=schedule_words(s.digest_schedule),
+        schedule=pages.schedule_words(s.schedule),
+        digest_schedule=pages.schedule_words(s.digest_schedule),
         tz=s.common.timezone,
         sign_out_url=s.common.sign_out_url,
     )
