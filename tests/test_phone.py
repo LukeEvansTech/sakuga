@@ -199,13 +199,13 @@ def test_the_catalogue_pages_in_the_same_order_as_the_page(made):
 @pytest.mark.parametrize(
     "path, error",
     [
-        ("/api/v1/cels?page=0", "page must be a whole number from 1"),
-        ("/api/v1/cels?page=x", "page must be a whole number from 1"),
+        ("/api/v1/cels?page=0", "Page must be a whole number from 1."),
+        ("/api/v1/cels?page=x", "Page must be a whole number from 1."),
         ("/api/v1/cels?franchise=nope", "franchise must be one of: "),
         ("/api/v1/cels?source=Amazon", "source must be one of: Yahoo, Mercari, "),
         ("/api/v1/cels?show=", "show must be one of: available, gone, all"),
         ("/api/v1/cels?sort=cheapest", "sort must be one of: "),
-        ("/api/v1/runs?page=-1", "page must be a whole number from 1"),
+        ("/api/v1/runs?page=-1", "Page must be a whole number from 1."),
     ],
 )
 def test_a_bad_filter_or_page_is_a_400(made, path, error):
@@ -226,9 +226,9 @@ def test_an_unknown_cel_is_a_404(made, cel_id):
 
 def test_unknown_route_and_method_keep_the_error_shape(made):
     c, _ = made
-    assert c.get("/api/v1/nothing").json() == {"error": "Not Found"}
+    assert c.get("/api/v1/nothing").json() == {"error": "Not Found."}
     r = c.get("/api/v1/sweep")
-    assert r.status_code == 405 and r.json() == {"error": "Method Not Allowed"}
+    assert r.status_code == 405 and r.json() == {"error": "Method Not Allowed."}
 
 
 def test_sweep_now_starts_one_and_refuses_a_second(made, monkeypatch):
