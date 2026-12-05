@@ -53,6 +53,7 @@ Docker: `docker build -t sakuga .` then
 | ------------------------- | --------------- | -------------------------------------------------------------------------- |
 | `SAKUGA_DATA`             | `data`          | Directory for `sakuga.db` and the stored photos (`img/`).                  |
 | `SAKUGA_PUBLIC_URL`       | none            | Base URL of the web UI; alert links are absolute when set.                 |
+| `SAKUGA_ALLOWED_HOSTS`    | none            | Hostnames answered besides that of the public URL, comma-separated.        |
 | `SAKUGA_SCHEDULE`         | `*/30 * * * *`  | Cron for sweeps.                                                           |
 | `SAKUGA_DIGEST`           | `0 8 * * *`     | Cron for the daily digest.                                                 |
 | `SAKUGA_TZ`               | `Europe/London` | Timezone both crons are read in.                                           |
@@ -75,6 +76,12 @@ Docker: `docker build -t sakuga .` then
 `/cel/<id>` (photos, every sighting, price history), `/log` (each sweep and its sources),
 `/digest/last` (the last daily email, with linked photos),
 `/health`, `/metrics`. The UI has no login: run it behind an internal-only route.
+
+Requests are answered only under the host of `SAKUGA_PUBLIC_URL`, the names in
+`SAKUGA_ALLOWED_HOSTS` and `localhost`; any other Host gets 400, except `/health` and `/metrics`
+(probes and the scrape call by pod address). With neither setting, any Host is answered and a
+warning is logged at start. A write (`POST`) that a browser says came from another site is refused
+with 403; one with no browser headers (the phone app, a script) is accepted.
 
 The same views as JSON for a phone app, under `/api/v1`: `status`, `runs?page=`, `today`,
 `filters`, `cels?franchise=&source=&kind=&show=&sort=&page=`, `cels/<id>`, and `POST sweep`.

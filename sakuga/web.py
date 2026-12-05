@@ -7,20 +7,18 @@ import datetime as dt
 import re
 import threading
 import time
-import urllib.parse
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
     JSONResponse,
-    PlainTextResponse,
     RedirectResponse,
 )
 from fastapi.templating import Jinja2Templates
-from fieldkit import api, design, metrics, pages, runs, scheduler
+from fieldkit import api, design, guard, metrics, pages, runs, scheduler
 
 from . import mail, sweep
 from .config import Settings
@@ -258,7 +256,16 @@ def cel_detail(db: DB, cel_id: int) -> dict | None:
 
 def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False) -> FastAPI:
     db = db or DB(s.common.db_path)
-    app = FastAPI(title="sakuga", docs_url=None, redoc_url=None)
+    app = FastAPI(
+        title="sakuga",
+        docs_url=None,
+        redoc_url=None,
+        # No login here, so no CSRF cookie: a write another site made the browser send is refused.
+        dependencies=[Depends(guard.same_origin)],
+    )
+    hosts = guard.allowed_hosts(s.allowed_hosts, s.common.public_url)
+    guard.warn_if_open(hosts, setting="SAKUGA_ALLOWED_HOSTS")
+    app.add_middleware(guard.HostGuard, hosts=hosts)
     design.mount(app)
     tpl = Jinja2Templates(directory=HERE / "templates")
     rate: dict[str, float | None] = {"v": FALLBACK_RATE, "at": None}  # None: read on first use
@@ -295,16 +302,6 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         sign_out_url=s.common.sign_out_url,
     )
     pages.errors(app, tpl, version=s.common.version)
-
-    @app.middleware("http")
-    async def same_origin(request: Request, call_next):
-        """Refuse a browser write another site's page sent (no login here, so no CSRF token)."""
-        if request.method in ("POST", "PUT", "DELETE"):
-            origin = request.headers.get("origin") or request.headers.get("referer") or ""
-            host = urllib.parse.urlsplit(origin).netloc
-            if origin and host != request.headers.get("host", ""):
-                return PlainTextResponse("cross-site request refused", status_code=403)
-        return await call_next(request)
 
     def page(request: Request, name: str, nav: str, **ctx) -> HTMLResponse:
         last = db.one("SELECT * FROM runs WHERE status != 'running' ORDER BY id DESC LIMIT 1")

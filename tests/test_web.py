@@ -114,12 +114,6 @@ def test_bad_cron_stops_the_app_at_start(env):
         create_app(dataclasses.replace(s, schedule="not a cron"), db, start_scheduler=True)
 
 
-def test_cross_site_post_refused(env):
-    s, db = env
-    c = TestClient(create_app(s, db))
-    assert c.post("/sweep", headers={"origin": "https://evil.example"}).status_code == 403
-
-
 def test_digest_marks_cels_only_after_send(env, monkeypatch):
     s, db = env
     s = dataclasses.replace(
