@@ -2,6 +2,7 @@
 
 import dataclasses
 import datetime as dt
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,6 +12,14 @@ from sakuga.db import DB
 from sakuga.llm import LLM
 from sakuga.sources import Raw
 from sakuga.web import create_app, mail_result
+
+SHARED_SCRIPT = re.compile(r'<script defer src="/design/app\.js\?v=[^"]*"></script>')
+
+
+def own(page: str) -> str:
+    """The page without the shared design script, the one script every page loads."""
+    return SHARED_SCRIPT.sub("", page)
+
 
 # Relative to now: retire() compares last_seen with the real clock.
 T = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
@@ -60,7 +69,7 @@ def test_pages_use_the_shared_design_only(env):
         page = c.get(path).text
         assert 'data-app="sakuga"' in page and "/design/app.css" in page, path
         assert "fonts.googleapis" not in page and "/static/app.css" not in page, path
-        assert "<script" not in page and "<hr" not in page, path
+        assert "<script" not in own(page) and "<hr" not in page, path
         assert "· Sakuga</title>" in page, path
     assert c.get("/design/app.css").status_code == 200
     assert c.get("/static/app.css").status_code == 404
