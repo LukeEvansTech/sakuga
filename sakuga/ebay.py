@@ -92,9 +92,10 @@ def _gbp(price: dict | None) -> float | None:
 
 
 def _more(it: dict) -> list[str]:
-    """The listing's further photos, at a size the LLM can read a seal on (the API gives 225px)."""
+    """The listing's further photos at their largest (the API gives 225px): the LLM reads a seal on
+    the 640px copy, a page opens the 1600px one."""
     urls = [i.get("imageUrl", "") for i in it.get("additionalImages") or []]
-    return [re.sub(r"/s-l\d+\.", "/s-l800.", u) for u in urls if u][:MORE_PHOTOS]
+    return [re.sub(r"/s-l\d+\.", "/s-l1600.", u) for u in urls if u][:MORE_PHOTOS]
 
 
 def parse(data: dict) -> Results:
