@@ -1,0 +1,161 @@
+"""Larger photos: the address mapping, the fallback, the two files, the page and the back-fill."""
+
+import io
+import urllib.error
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+from sakuga import images
+from sakuga.__main__ import main
+from sakuga.web import create_app
+
+EBAY = "https://i.ebayimg.com/images/g/abcDEF/s-l225.jpg"
+EBAY_BIG = "https://i.ebayimg.com/images/g/abcDEF/s-l1600.jpg"
+MERC = "https://static.mercdn.net/thumb/item/webp/m12345678901_1.jpg?1700000000"
+MERC_BIG = "https://static.mercdn.net/item/detail/orig/photos/m12345678901_1.jpg"
+
+
+def jpeg(w, h, colour=(200, 40, 40)):
+    img = Image.new("RGB", (w, h), colour)
+    for x in range(0, w, max(1, w // 7)):  # some structure for the hash
+        img.paste((10, 10, 10), (x, 0, x + max(1, w // 20), h))
+    out = io.BytesIO()
+    img.save(out, "JPEG")
+    return out.getvalue()
+
+
+@pytest.mark.parametrize(
+    "url, big",
+    [
+        (EBAY, EBAY_BIG),
+        ("https://i.ebayimg.com/images/g/abcDEF/s-l800.jpg", EBAY_BIG),
+        (MERC, MERC_BIG),
+        (MERC_BIG, MERC_BIG),
+        (
+            "https://cdnimg.buyee.jp/item/image/abc.jpg",
+            "https://cdnimg.buyee.jp/item/image/abc.jpg",
+        ),
+        (
+            "https://img.mandarake.co.jp/aucimg/9/3/6/5/0002869365.jpeg",
+            "https://img.mandarake.co.jp/aucimg/9/3/6/5/0002869365.jpeg",
+        ),
+        ("https://example.invalid/s-l225.jpg", "https://example.invalid/s-l225.jpg"),
+    ],
+)
+def test_larger_maps_known_small_addresses_only(url, big):
+    assert images.larger(url) == big
+
+
+def fake_fetch(monkeypatch, answers):
+    """answers: url -> bytes, or an exception to raise. Records the urls asked for."""
+    asked = []
+
+    def fetch(url, referer=""):  # pylint: disable=unused-argument
+        asked.append(url)
+        a = answers[url]
+        if isinstance(a, Exception):
+            raise a
+        return a
+
+    monkeypatch.setattr(images, "fetch", fetch)
+    return asked
+
+
+def http(code):
+    return urllib.error.HTTPError("u", code, "x", None, None)  # type: ignore[arg-type]
+
+
+def test_download_takes_the_larger_address_first(tmp_path, monkeypatch):
+    asked = fake_fetch(monkeypatch, {EBAY_BIG: jpeg(1600, 1200)})
+    name, _ = images.download(EBAY, tmp_path)
+    assert asked == [EBAY_BIG] and (tmp_path / images.large_name(name)).exists()
+
+
+def test_download_falls_back_to_the_address_given(tmp_path, monkeypatch):
+    asked = fake_fetch(monkeypatch, {EBAY_BIG: http(404), EBAY: jpeg(225, 225)})
+    name, _ = images.download(EBAY, tmp_path)
+    assert asked == [EBAY_BIG, EBAY] and (tmp_path / name).exists()
+    assert not (tmp_path / images.large_name(name)).exists()  # 225px: no larger copy
+
+
+def test_a_fallback_keeps_gone_and_try_again_apart(tmp_path, monkeypatch):
+    fake_fetch(monkeypatch, {EBAY_BIG: http(404), EBAY: http(404)})
+    assert images.download_more(EBAY, tmp_path) == ""  # gone for good
+    fake_fetch(monkeypatch, {EBAY_BIG: http(404), EBAY: http(500)})
+    assert images.download_more(EBAY, tmp_path) is None  # try again
+    fake_fetch(monkeypatch, {EBAY_BIG: http(500), EBAY: jpeg(225, 225)})
+    assert images.download_more(EBAY, tmp_path)
+
+
+def test_two_files_and_the_hash_unchanged(tmp_path):
+    raw = jpeg(2000, 1000)
+    name, h = images.store(raw, tmp_path)
+    img = Image.open(io.BytesIO(raw)).convert("RGB")
+    assert h == images.phash(img)
+    assert Image.open(tmp_path / name).size == (640, 320)
+    assert Image.open(tmp_path / images.large_name(name)).size == (1600, 800)
+    assert not list(tmp_path.glob("*.tmp"))
+    small, _ = images.store(jpeg(600, 400), tmp_path)
+    assert not (tmp_path / images.large_name(small)).exists()
+
+
+def test_the_cel_page_opens_the_larger_copy(env):
+    s, db = env
+    big, plain = "a" * 24 + ".jpg", "b" * 24 + ".jpg"
+    for n in (big, images.large_name(big), plain):
+        (s.img_dir / n).write_bytes(jpeg(10, 10))
+    db.run("UPDATE listings SET image = ? WHERE cel_id = 3 AND source = 'Yahoo'", big)
+    db.run("UPDATE listings SET image = ? WHERE cel_id = 3 AND source = 'Mercari'", plain)
+    c = TestClient(create_app(s, db))
+    page = c.get("/cel/3").text
+    assert 'popovertarget="fk-zoom-1"' in page and 'popovertarget="fk-zoom-2"' in page
+    assert f'src="/img/{images.large_name(big)}"' in page
+    assert page.count(f'src="/img/{plain}"') == 3  # small, waiting and full: no larger copy
+    assert 'href="/img/' not in page
+    assert c.get(f"/img/{images.large_name(big)}").status_code == 200
+    assert c.get(f"/img/{big}.tmp").status_code == 404
+    cel = c.get("/api/v1/cels/3").json()
+    assert dict(zip(cel["photos"], cel["photos_full"])) == {
+        f"/img/{big}": f"/img/{images.large_name(big)}",
+        f"/img/{plain}": f"/img/{plain}",
+    }
+
+
+def test_backfill_writes_only_large_files_and_runs_twice(env, monkeypatch):
+    s, db = env
+    old = images.store(jpeg(225, 225), s.img_dir)[0]
+    small = images.store(jpeg(240, 240, (0, 90, 0)), s.img_dir)[0]
+    db.run("UPDATE listings SET image = ?, img_url = ? WHERE id = 'yahoo:a1'", old, EBAY)
+    db.run("UPDATE listings SET image = ?, img_url = ? WHERE id = 'mercari:m3'", small, MERC)
+    db.run(
+        "UPDATE listings SET image = ?, img_url = 'https://x.invalid/a.jpg' WHERE id = 'yahoo:a2'",
+        "c" * 24 + ".jpg",
+    )
+    monkeypatch.setattr(images.time, "sleep", lambda _s: None)
+    rows = [dict(r) for r in db.all("SELECT * FROM listings ORDER BY id")]
+    before = sorted(p.name for p in s.img_dir.iterdir())
+    asked = fake_fetch(
+        monkeypatch,
+        {
+            EBAY_BIG: jpeg(1600, 1600),
+            MERC_BIG: http(403),
+            MERC: jpeg(240, 240),
+            "https://x.invalid/a.jpg": OSError("down"),
+        },
+    )
+    assert images.backfill(db, s.img_dir, dry_run=True)["would fetch"] == 3 and not asked
+    counts = images.backfill(db, s.img_dir)
+    assert counts == {"written": 1, "already large": 0, "source no bigger": 1, "could not fetch": 1}
+    after = sorted(p.name for p in s.img_dir.iterdir())
+    assert set(after) - set(before) == {images.large_name(old)}
+    assert [dict(r) for r in db.all("SELECT * FROM listings ORDER BY id")] == rows
+    asked.clear()
+    again = images.backfill(db, s.img_dir, limit=1)
+    assert again["already large"] == 1 and again["written"] == 0 and len(asked) <= 2
+
+
+@pytest.mark.usefixtures("env")
+def test_the_pictures_command_prints_its_counts(capsys):
+    assert main(["pictures", "--dry-run"]) == 0
+    assert "written: 0" in capsys.readouterr().out

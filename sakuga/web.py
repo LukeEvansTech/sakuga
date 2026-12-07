@@ -24,9 +24,10 @@ from . import mail, sweep
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
+from .images import large_name
 
 HERE = Path(__file__).resolve().parent
-SAFE_NAME = re.compile(r"^[a-f0-9]{24}\.jpg$")
+SAFE_NAME = re.compile(r"^[a-f0-9]{24}(-l)?\.jpg$")
 SOURCES = ["Yahoo", "Mercari", "Mandarake", "Mandarake auction", "eBay"]
 KINDS = {"cel": "Cel", "genga": "Genga", "douga": "Douga"}
 SORTS = {
@@ -233,6 +234,12 @@ def today_view(db: DB) -> dict:
     return {"fresh": fresh, "sent": sent, "digest": last, "available": total["n"] if total else 0}
 
 
+def full(img_dir: Path, name: str) -> str:
+    """The file a click on a photo opens: its 1600px `-l` copy when one was kept, else itself."""
+    big = large_name(name)
+    return big if (img_dir / big).exists() else name
+
+
 def cel_detail(db: DB, cel_id: int) -> dict | None:
     """One cel with every sighting's price history and the distinct photos; None if unknown."""
     row = db.one("SELECT * FROM cels WHERE id = ?", cel_id)
@@ -292,6 +299,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         no_price=NO_PRICE,
         site=site,
         details=details,
+        full=lambda name: full(s.img_dir, name),
         state=state,
         version=s.common.version,
         franchises=FRANCHISES,
@@ -483,6 +491,9 @@ def mount_phone(  # pylint: disable=too-many-locals
     def picture(name: str) -> str | None:
         return f"/img/{name}" if name else None
 
+    def picture_full(name: str) -> str | None:
+        return picture(full(s.img_dir, name)) if name else None
+
     def card(c: dict, new: bool = False) -> dict[str, Any]:
         st = state(c["available"], new)
         return {
@@ -507,6 +518,7 @@ def mount_phone(  # pylint: disable=too-many-locals
             "first_seen_at": api.iso(c["first_seen"]),
             "last_seen_at": api.iso(c["last_seen"]),
             "picture": picture(c["image"]),
+            "picture_full": picture_full(c["image"]),
             "no_picture_text": None if c["image"] else NO_PHOTO,
             "price": price(c["best"].get("yen"), c["best"].get("gbp")),
         }
@@ -558,6 +570,7 @@ def mount_phone(  # pylint: disable=too-many-locals
         out = card(c)
         out["notes"] = c["notes"] or None
         out["photos"] = [picture(p) for p in d["photos"]]
+        out["photos_full"] = [picture_full(p) for p in d["photos"]]
         out["no_photos_text"] = None if d["photos"] else NO_PHOTOS
         out["kind_text"] = c["kind_text"]
         out["on_market_label"] = c["on_market"]

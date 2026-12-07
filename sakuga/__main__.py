@@ -3,6 +3,7 @@
 python -m sakuga serve                  # web UI on :8080 plus the scheduled sweeps and daily digest
 python -m sakuga sweep [--no-notify]    # one sweep now
 python -m sakuga digest [--no-notify]   # send the daily digest now
+python -m sakuga pictures [--max N] [--dry-run]  # write the 1600px copy of stored photos that lack one
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import logging
 import os
 import sys
 
-from . import config, sweep
+from . import config, images, sweep
 from .db import DB
 
 
@@ -23,6 +24,9 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("sweep", "digest"):
         p = sub.add_parser(name)
         p.add_argument("--no-notify", action="store_true")
+    p = sub.add_parser("pictures")
+    p.add_argument("--max", type=int)
+    p.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     s = config.load()
@@ -44,6 +48,10 @@ def main(argv: list[str] | None = None) -> int:
         r = sweep.digest(db, s, notify_on=not a.no_notify)
         print(r)
         return 0 if r in ("sent", "off", "nothing new") else 1
+    if a.cmd == "pictures":
+        counts = images.backfill(db, s.img_dir, a.max, a.dry_run)
+        print(", ".join(f"{k}: {v}" for k, v in counts.items()))
+        return 0
     return 2
 
 

@@ -1,6 +1,7 @@
 """Shared fixture: a small catalogue of three Eva cels, the first of them the baseline."""
 
 import datetime as dt
+import os
 
 import pytest
 from sakuga import config
@@ -8,6 +9,13 @@ from sakuga.db import DB
 
 # Relative to now: retire() compares last_seen with the real clock.
 T = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch):
+    """No test reads a SAKUGA_* setting from the shell it was started in."""
+    for k in [k for k in os.environ if k.startswith("SAKUGA_")]:
+        monkeypatch.delenv(k)
 
 
 @pytest.fixture

@@ -168,8 +168,8 @@ def test_further_photos_come_at_a_readable_size():
     }
     (raw,) = ebay.parse({"itemSummaries": [item], "total": 1})
     assert raw.photos == [
-        "https://i.ebayimg.com/images/g/x0/s-l800.jpg",
-        "https://i.ebayimg.com/images/g/x1/s-l800.jpg",
+        "https://i.ebayimg.com/images/g/x0/s-l1600.jpg",
+        "https://i.ebayimg.com/images/g/x1/s-l1600.jpg",
     ]
     (bare,) = ebay.parse({"itemSummaries": [{**item, "additionalImages": []}], "total": 1})
     assert bare.photos == []

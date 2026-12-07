@@ -1,4 +1,5 @@
-"""Listing photos: download once, keep a 640px copy on the volume, and a perceptual hash for grouping.
+"""Listing photos: download once, keep a 640px copy on the volume (and a 1600px `-l` copy when the
+source is larger), and a perceptual hash for grouping.
 
 Marketplace image URLs expire with the listing and some refuse hotlinking, so the pages serve the
 local copy. The pHash (DCT of a 32x32 greyscale, top-left 8x8 against its median) survives the
@@ -11,6 +12,9 @@ from __future__ import annotations
 import hashlib
 import io
 import logging
+import os
+import re
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -24,6 +28,7 @@ UA = (
     "(KHTML, like Gecko) Chrome/141.0 Safari/537.36"
 )
 MAX_SIDE = 640
+LARGE_SIDE = 1600  # the `-l` copy a page opens when a picture is clicked
 
 
 def _dct_matrix(n: int) -> np.ndarray:
@@ -58,19 +63,59 @@ def fetch(url: str, referer: str = "") -> bytes:
         return r.read(8_000_000)
 
 
-def store(raw: bytes, img_dir: Path) -> tuple[str, str]:
-    """Save a JPEG copy (longest side 640px); returns (file name, phash)."""
-    img = Image.open(io.BytesIO(raw))
-    img.load()
-    img = img.convert("RGB")
-    h = phash(img)
-    img.thumbnail((MAX_SIDE, MAX_SIDE))
-    name = hashlib.sha256(raw).hexdigest()[:24] + ".jpg"
-    path = img_dir / name
+def larger(url: str) -> str:
+    """The same photo at a larger size where its address names the size; else the address as given."""
+    url = re.sub(r"^(https://i\.ebayimg\.com/.*/s-l)\d+\.", r"\g<1>1600.", url)
+    m = re.match(r"https://static\.mercdn\.net/thumb/item/webp/([^/?]+)\.jpg", url)
+    return f"https://static.mercdn.net/item/detail/orig/photos/{m[1]}.jpg" if m else url
+
+
+def fetch_larger(url: str, referer: str = "") -> bytes:
+    """The larger address first; on any failure the address as given, whose error is the one raised."""
+    big = larger(url)
+    if big != url:
+        try:
+            return fetch(big, referer)
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.info("image %s: %s, using the size given", big[:120], type(e).__name__)
+    return fetch(url, referer)
+
+
+def large_name(name: str) -> str:
+    return name.removesuffix(".jpg") + "-l.jpg"
+
+
+def _save(img: Image.Image, path: Path) -> None:
     if not path.exists():
-        tmp = path.with_suffix(".tmp")
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")  # the sweep and a back-fill may race
         img.save(tmp, "JPEG", quality=85)
         tmp.replace(path)
+
+
+def _open(raw: bytes) -> Image.Image:
+    img = Image.open(io.BytesIO(raw))
+    img.load()
+    return img.convert("RGB")
+
+
+def save_large(img: Image.Image, path: Path) -> bool:
+    """Write the `-l` copy (longest side 1600px) when the photo is larger than the 640px one."""
+    if max(img.size) <= MAX_SIDE:
+        return False
+    big = img.copy()
+    big.thumbnail((LARGE_SIDE, LARGE_SIDE))
+    _save(big, path)
+    return True
+
+
+def store(raw: bytes, img_dir: Path) -> tuple[str, str]:
+    """Save a JPEG copy (longest side 640px), and the `-l` copy when larger; returns (file name, phash)."""
+    img = _open(raw)
+    h = phash(img)
+    name = hashlib.sha256(raw).hexdigest()[:24] + ".jpg"
+    save_large(img, img_dir / large_name(name))
+    img.thumbnail((MAX_SIDE, MAX_SIDE))
+    _save(img, img_dir / name)
     return name, h
 
 
@@ -79,7 +124,7 @@ def download(url: str, img_dir: Path, referer: str = "") -> tuple[str, str]:
     if not url:
         return "", ""
     try:
-        return store(fetch(url, referer), img_dir)
+        return store(fetch_larger(url, referer), img_dir)
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("image %s: %s", url[:120], type(e).__name__)
         return "", ""
@@ -90,7 +135,7 @@ def download_more(url: str, img_dir: Path, referer: str = "", guessed: bool = Fa
     be fetched this time (worth another try). A guessed URL (Mercari's photo 3) answers 403 when
     the listing has fewer photos; elsewhere a 403 may be a passing block, so it is tried again."""
     try:
-        return store(fetch(url, referer), img_dir)[0]
+        return store(fetch_larger(url, referer), img_dir)[0]
     except urllib.error.HTTPError as e:
         if e.code in (404, 410) or (guessed and e.code == 403):
             return ""
@@ -98,3 +143,40 @@ def download_more(url: str, img_dir: Path, referer: str = "", guessed: bool = Fa
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("image %s: %s", url[:120], type(e).__name__)
     return None
+
+
+def backfill(db, img_dir: Path, limit: int | None = None, dry_run: bool = False) -> dict[str, int]:
+    """Write the `-l` copy beside each stored main photo that has none, newest listings first. Only
+    files are written: names, hashes and rows stay. Further photos keep no source address, so only
+    main photos are done. Safe beside a running sweep and to run again."""
+    counts = {"written": 0, "already large": 0, "source no bigger": 0, "could not fetch": 0}
+    done: set[str] = set()
+    fetched = 0
+    rows = db.all(
+        "SELECT image, img_url, url FROM listings WHERE image != '' AND img_url != ''"
+        " ORDER BY first_seen DESC"
+    )
+    for r in rows:
+        if r["image"] in done:
+            continue
+        done.add(r["image"])
+        path = img_dir / large_name(r["image"])
+        if path.exists():
+            counts["already large"] += 1
+            continue
+        if limit is not None and fetched >= limit:
+            break
+        fetched += 1
+        if dry_run:
+            counts["would fetch"] = counts.get("would fetch", 0) + 1
+            continue
+        if fetched > 1:
+            time.sleep(0.5)
+        try:
+            img = _open(fetch_larger(r["img_url"], r["url"]))
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            log.warning("image %s: %s", r["img_url"][:120], type(e).__name__)
+            counts["could not fetch"] += 1
+            continue
+        counts["written" if save_large(img, path) else "source no bigger"] += 1
+    return counts
