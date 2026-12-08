@@ -40,6 +40,7 @@ uv venv -p 3.13 .venv && uv pip install -p .venv -r requirements.txt -r requirem
 .venv/bin/python -m pytest -q
 SAKUGA_DATA=data .venv/bin/python -m sakuga sweep --no-notify
 SAKUGA_DATA=data .venv/bin/python -m sakuga digest   # send the digest now; stop the server first
+SAKUGA_DATA=data .venv/bin/python -m sakuga push-test  # one test alert to every registered phone
 SAKUGA_DATA=data .venv/bin/python -m sakuga serve   # :8080, sweeps every 30 min, digest 08:00
 ```
 
@@ -69,6 +70,7 @@ Docker: `docker build -t sakuga .` then
 | `EBAY_CLIENT_ID`          | none            | eBay app ID (Browse API, client credentials). Empty: eBay not searched.    |
 | `EBAY_CLIENT_SECRET`      | none            | eBay cert ID for that app.                                                 |
 | `SAKUGA_EBAY_MARKETPLACE` | `EBAY_GB`       | eBay marketplace searched; its currency must be pounds.                    |
+| `APNS_KEY_ID`             | none            | Apple push key ID. Set all four `APNS_*` settings for phone alerts.        |
 
 ## Pages
 

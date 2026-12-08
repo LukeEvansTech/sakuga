@@ -1,0 +1,11 @@
+{
+  "aps": {
+    "alert": {
+      "title": "GAINAX limited cel: ¥120,000",
+      "body": "Mossling key frame\nSheet A-12\nYahoo"
+    },
+    "sound": "default",
+    "thread-id": "sakuga"
+  },
+  "open": "cels/2"
+}
