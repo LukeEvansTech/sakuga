@@ -1,0 +1,243 @@
+"""Alerts on the phone app: the device routes, the pushes beside Pushover, push-test and the fixture."""
+
+# pylint: disable=redefined-outer-name  # pytest fixtures are injected by name
+import functools
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi.testclient import TestClient
+from fieldkit import push
+from sakuga import __main__ as cli
+from sakuga import config, sweep
+from sakuga.web import create_app
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "tests" / "fixtures" / "phone" / "push_cel.json"
+OURS = "https://sakuga.example"
+URLS = "pover://user@token"
+TOKEN = "ab" * 32
+APNS = ("APNS_KEY_ID", "APNS_TEAM_ID", "APNS_TOPIC", "APNS_PRIVATE_KEY", "APNS_PRIVATE_KEY_B64")
+
+
+class Apple:
+    """Apple's push service as a mock transport: records each request, answers ``status``."""
+
+    def __init__(self, status=200):
+        self.status, self.requests = status, []
+
+    def __call__(self, request):
+        self.requests.append(request)
+        return httpx.Response(
+            self.status, json={} if self.status == 200 else {"reason": "BadTopic"}
+        )
+
+    def sent(self):
+        return [(json.loads(r.content), r.headers.get("apns-collapse-id")) for r in self.requests]
+
+
+@pytest.fixture
+def app(env, monkeypatch):
+    """Settings, database and client, with push on; ``app(apns=False)`` for push off."""
+    _, db = env
+    # An invented cel, so the fixture the phone team reads names nothing real.
+    db.run("UPDATE cels SET title_en = 'Mossling key frame', notes = 'Sheet A-12' WHERE id = 2")
+    db.run("UPDATE cels SET gainax = 1 WHERE id = 2")
+
+    def build(apns=True):
+        for name in APNS + ("APPRISE_URLS",):
+            monkeypatch.delenv(name, raising=False)
+        monkeypatch.setenv("SAKUGA_PUBLIC_URL", OURS)
+        monkeypatch.setenv("APPRISE_URLS", URLS)
+        if apns:
+            pem = (
+                ec.generate_private_key(ec.SECP256R1())
+                .private_bytes(
+                    serialization.Encoding.PEM,
+                    serialization.PrivateFormat.PKCS8,
+                    serialization.NoEncryption(),
+                )
+                .decode()
+            )
+            monkeypatch.setenv("APNS_KEY_ID", "KEY1234567")
+            monkeypatch.setenv("APNS_TEAM_ID", "TEAM123456")
+            monkeypatch.setenv("APNS_TOPIC", "com.example.sakuga")
+            monkeypatch.setenv("APNS_PRIVATE_KEY", pem)
+        push.reset()
+        s = config.load()
+        return s, db, TestClient(create_app(s, db), base_url=OURS)
+
+    return build
+
+
+def apple_answers(monkeypatch, status=200):
+    apple = Apple(status)
+    real = push.send
+    monkeypatch.setattr(push, "send", functools.partial(real, transport=httpx.MockTransport(apple)))
+    return apple
+
+
+def pushover(monkeypatch, answer="sent"):
+    sent = []
+    monkeypatch.setattr(sweep.notify, "send", lambda *a, **k: sent.append((a, k)) or answer)
+    monkeypatch.setattr(sweep.mail, "run", lambda *_a: ("off", []))
+    return sent
+
+
+def devices(db):
+    with db.tx() as c:
+        c.executescript(push.SCHEMA)
+    return [dict(x) for x in db.all("SELECT token, environment FROM fk_devices")]
+
+
+def test_the_requirements_install_the_push_extra():
+    assert "fieldkit[web,push] @" in (ROOT / "requirements.in").read_text()
+    pins = (ROOT / "requirements.txt").read_text()
+    assert "\nh2==" in pins and "\ncryptography==" in pins
+
+
+def test_a_phone_registers_and_forgets_its_device(app):
+    _, db, client = app()
+    assert (
+        client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "sandbox"}).status_code == 204
+    )
+    assert devices(db) == [{"token": TOKEN, "environment": "sandbox"}]
+    assert client.delete(f"/api/v1/devices/{TOKEN}").status_code == 204
+    assert not devices(db)
+
+
+def test_a_bad_device_token_or_environment_is_refused_as_json(app):
+    _, db, client = app()
+    r = client.put("/api/v1/devices/nothex", json={"environment": "production"})
+    assert r.status_code == 400 and "hexadecimal" in r.json()["error"]
+    r = client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "elsewhere"})
+    assert r.status_code == 400 and "error" in r.json()
+    assert not devices(db)
+
+
+def test_another_site_or_host_cannot_register_a_device(app):
+    _, db, client = app()
+    r = client.put(
+        f"/api/v1/devices/{TOKEN}",
+        json={"environment": "production"},
+        headers={"origin": "https://evil.example", "sec-fetch-site": "cross-site"},
+    )
+    assert r.status_code == 403
+    r = client.put(
+        f"/api/v1/devices/{TOKEN}", json={"environment": "production"}, headers={"host": "evil"}
+    )
+    assert r.status_code == 400
+    assert not devices(db)
+
+
+def test_each_alert_goes_to_the_phones_with_the_same_words(app, monkeypatch):
+    s, db, client = app()
+    sent = pushover(monkeypatch)
+    apple = apple_answers(monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    assert sweep.instant(db, s) == ["cel 2: sent"]
+    assert sweep.digest(db, s) == "sent"
+    phones = apple.sent()
+    assert [(p["aps"]["alert"]["title"], p["aps"]["alert"]["body"]) for p, _ in phones] == [
+        a[1:3] for a, _ in sent
+    ]
+    cel, summary = phones
+    assert cel[0]["open"] == "cels/2" and cel[1] == "cels/2"
+    assert "open" not in summary[0] and summary[1] is None
+    # The open path is the phone API's cel route.
+    assert client.get(f"/api/v1/{cel[0]['open']}").status_code == 200
+    assert apple.requests[0].url.path == f"/3/device/{TOKEN}"
+
+
+def test_no_notify_sends_nothing_to_the_phones(app, monkeypatch):
+    s, db, client = app()
+    pushover(monkeypatch)
+    apple = apple_answers(monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    assert sweep.digest(db, s, notify_on=False) == "off"
+    assert not apple.requests
+
+
+def test_with_apns_unset_nothing_reaches_apple_and_pushover_is_unchanged(app, monkeypatch):
+    s, db, client = app(apns=False)
+    sent = pushover(monkeypatch)
+    apple = apple_answers(monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    sweep.instant(db, s)
+    sweep.digest(db, s)
+    assert not apple.requests
+    assert [a for a, _ in sent] == [
+        (
+            URLS,
+            "GAINAX limited cel: ¥120,000",
+            "Mossling key frame\nSheet A-12\nYahoo",
+            f"{OURS}/cel/2",
+            "Open cel",
+        ),
+        (
+            URLS,
+            "1 new cel today",
+            sent[1][0][2],  # wording pinned in test_web
+            f"{OURS}/today",
+            "See them",
+        ),
+    ]
+    assert all(k == {} for _, k in sent)
+
+
+@pytest.mark.parametrize("how", ["raises", "refused", "unreachable"])
+def test_a_failed_push_never_fails_the_alert(app, monkeypatch, how):
+    s, db, client = app()
+    sent = pushover(monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    if how == "raises":
+
+        def boom(*_a, **_k):
+            raise RuntimeError("apple down")
+
+        monkeypatch.setattr(push, "send", boom)
+    elif how == "refused":
+        apple_answers(monkeypatch, status=403)
+    else:
+
+        def unreachable(request):
+            raise httpx.ConnectError("no route", request=request)
+
+        monkeypatch.setattr(
+            push, "send", functools.partial(push.send, transport=httpx.MockTransport(unreachable))
+        )
+    assert sweep.instant(db, s) == ["cel 2: sent"]
+    assert db.one("SELECT instant_sent FROM cels WHERE id = 2")["instant_sent"]
+    assert sweep.digest(db, s) == "sent"
+    assert not sweep.pending(db)
+    assert len(sent) == 2
+
+
+def test_push_test_with_no_devices(app, capsys):
+    app()
+    assert cli.main(["push-test"]) == 0
+    assert capsys.readouterr().out.strip() == "No devices registered."
+
+
+@pytest.mark.parametrize("status,code", [(200, 0), (403, 1)])
+def test_push_test_reports_each_device(app, monkeypatch, capsys, status, code):
+    _, db, _ = app()
+    push.register(db, TOKEN, "production")
+    apple = apple_answers(monkeypatch, status)
+    assert cli.main(["push-test"]) == code
+    out = capsys.readouterr().out
+    assert out.startswith(TOKEN[:8]) and TOKEN not in out
+    body = json.loads(apple.requests[0].content)
+    assert body["aps"]["alert"] == {"title": "Test alert", "body": "Sakuga can reach this phone."}
+
+
+def test_the_cel_alert_fixture_is_what_a_cel_alert_sends(app, monkeypatch):
+    s, db, client = app()
+    pushover(monkeypatch)
+    apple = apple_answers(monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    sweep.instant(db, s)
+    assert json.loads(apple.requests[0].content) == json.loads(FIXTURE.read_text())

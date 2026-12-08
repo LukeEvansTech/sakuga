@@ -15,7 +15,7 @@ from pathlib import Path
 
 from fieldkit import notify, runs
 
-from . import catalog, ebay, filters, images, mail, sources
+from . import catalog, ebay, filters, images, mail, phones, sources
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
@@ -740,6 +740,8 @@ def _instant(db: DB, s: Settings) -> list[str]:
         r = notify.send(
             s.common.apprise_urls, title, body.strip(), s.common.link(f"/cel/{cel_id}"), "Open cel"
         )
+        # The phone API's cel route; a retry after a failed Pushover send replaces the earlier one.
+        phones.send(db, s, title, body.strip(), open=f"cels/{cel_id}", collapse=f"cels/{cel_id}")
         if r == "sent":  # marked only after the send succeeded
             db.run("UPDATE cels SET instant_sent = ? WHERE id = ?", now(), cel_id)
         out.append(f"cel {cel_id}: {r}")
@@ -910,6 +912,8 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
         if notify_on
         else "off"
     )
+    if notify_on:
+        phones.send(db, s, title, "\n".join(lines))
     # "sent" if either channel delivered; "off" (both off) keeps them pending
     r = "sent" if "sent" in (push, email) else push if push != "off" else email
     # Only what a channel delivered: Pushover sent `cels`, the email its own list. A cel emailed
