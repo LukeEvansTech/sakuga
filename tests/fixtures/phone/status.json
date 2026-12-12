@@ -40,12 +40,12 @@
   "lines": [
     {
       "label": "Last run",
-      "value": "Partial",
+      "value": "Partial: 1 of 2 sources failed",
       "at": "2026-01-03T07:03:10Z",
       "tone": "warn"
     },
     {
-      "label": "Last success",
+      "label": "Last delivered",
       "value": null,
       "at": "2026-01-03T07:03:10Z",
       "tone": "plain"
