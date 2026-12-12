@@ -172,7 +172,7 @@ def test_a_cel_long_gone_loses_its_large_copies_only(env):
         names["long"],
         json.dumps([more]),
     )
-    db.run("UPDATE cels SET available = 0, last_seen = datetime('now', '-30 days') WHERE id = 3")
+    db.run("UPDATE cels SET available = 0, last_seen = datetime('now', '-400 days') WHERE id = 3")
     assert images.prune_large(db, s.img_dir) == 2
     left = {p.name for p in s.img_dir.iterdir()}
     assert {*names.values(), more} <= left  # every 640px copy stays
