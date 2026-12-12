@@ -1,5 +1,5 @@
 """Listing photos: download once, keep a 640px copy on the volume (and a 1600px `-l` copy when the
-source is larger, until the cel has been off the marketplaces for GONE_DAYS), and a perceptual hash
+source is larger, until the cel is no longer for sale and GONE_DAYS unseen), and a perceptual hash
 for grouping.
 
 Marketplace image URLs expire with the listing and some refuse hotlinking, so the pages serve the
@@ -32,8 +32,10 @@ UA = (
 )
 MAX_SIDE = 640
 LARGE_SIDE = 1600  # the `-l` copy a page opens when a picture is clicked
-GONE_DAYS = 7  # a cel gone this long loses its `-l` copies; one a search missed for a day has not
-# A listing whose photos keep their `-l` copy: for sale, or its cel gone only lately.
+# A cel no longer for sale and last seen this long ago loses its `-l` copies. Counted from the last
+# sighting, not from retiring: a source that retires only after days unseen has waited already.
+GONE_DAYS = 7
+# A listing whose photos keep their `-l` copy: for sale, or its cel seen only lately.
 KEPT = (
     "(l.active = 1 OR EXISTS (SELECT 1 FROM cels c WHERE c.id = l.cel_id"
     " AND (c.available = 1 OR c.last_seen >= ?)))"
@@ -160,8 +162,9 @@ def _gone_since() -> str:
 
 
 def prune_large(db, img_dir: Path) -> int:
-    """Delete the `-l` copy of every photo no kept listing shows: the cel has been off the
-    marketplaces for GONE_DAYS. The 640px copy stays, as grouping, the LLM and the pages read it."""
+    """Delete the `-l` copy of every photo no kept listing shows: the cel is no longer for sale and
+    was last seen GONE_DAYS ago. The 640px copy stays, as grouping, the LLM and the pages read it.
+    """
     keep: set[str] = set()
     for r in db.all(
         f"SELECT image, photos FROM listings l WHERE {KEPT}", _gone_since()
