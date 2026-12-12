@@ -174,6 +174,16 @@ def prune_large(db, img_dir: Path) -> int:
     return len(gone)
 
 
+def fetch_large(url: str, path: Path, referer: str = "") -> str:
+    """Fetch a stored photo again for its `-l` copy at `path`; says how it went, in backfill's words."""
+    try:
+        img = _open(fetch_larger(url, referer))
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("image %s: %s", url[:120], type(e).__name__)
+        return "could not fetch"
+    return "written" if save_large(img, path) else "source no bigger"
+
+
 def backfill(db, img_dir: Path, limit: int | None = None, dry_run: bool = False) -> dict[str, int]:
     """Write the `-l` copy beside each stored main photo that has none, newest listings first. Only
     files are written: names, hashes and rows stay. Further photos keep no source address, so only
@@ -203,11 +213,5 @@ def backfill(db, img_dir: Path, limit: int | None = None, dry_run: bool = False)
             continue
         if fetched > 1:
             time.sleep(0.5)
-        try:
-            img = _open(fetch_larger(r["img_url"], r["url"]))
-        except Exception as e:  # pylint: disable=broad-exception-caught
-            log.warning("image %s: %s", r["img_url"][:120], type(e).__name__)
-            counts["could not fetch"] += 1
-            continue
-        counts["written" if save_large(img, path) else "source no bigger"] += 1
+        counts[fetch_large(r["img_url"], path, r["url"])] += 1
     return counts

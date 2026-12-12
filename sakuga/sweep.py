@@ -234,7 +234,8 @@ def ingest(
         yen = raw.yen or (round(raw.gbp * rate) if raw.gbp and rate else None)
         gbp = raw.gbp or (raw.yen / rate if raw.yen and rate else None)
         old = db.one(
-            "SELECT ok, cel_id, yen, image, photos, photos_done FROM listings WHERE id = ?", raw.id
+            "SELECT ok, cel_id, yen, image, photos, photos_done, active FROM listings WHERE id = ?",
+            raw.id,
         )
         if (
             old
@@ -255,6 +256,11 @@ def ingest(
                     t,
                     yen,
                 )
+            large = s.img_dir / images.large_name(old["image"])
+            # Back for sale after prune_large took its large copy. shortcut: the main photo only,
+            # as further photos keep no address; store theirs if a returning cel needs them.
+            if old["image"] and not old["active"] and raw.img_url and not large.exists():
+                images.fetch_large(raw.img_url, large, raw.url)
             if not old["image"] and raw.img_url:  # a photo that failed to download: try again
                 image, ph = images.download(raw.img_url, s.img_dir, referer=raw.url)
                 if image:
