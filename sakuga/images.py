@@ -34,7 +34,7 @@ MAX_SIDE = 640
 LARGE_SIDE = 1600  # the `-l` copy a page opens when a picture is clicked
 # A cel no longer for sale and last seen this long ago loses its `-l` copies. Counted from the last
 # sighting, not from retiring: a source that retires only after days unseen has waited already.
-GONE_DAYS = 7
+GONE_DAYS = 365
 # A listing whose photos keep their `-l` copy: for sale, or its cel seen only lately.
 KEPT = (
     "(l.active = 1 OR EXISTS (SELECT 1 FROM cels c WHERE c.id = l.cel_id"
