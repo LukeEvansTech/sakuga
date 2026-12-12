@@ -266,7 +266,13 @@ def ingest(
             if not old["image"] and raw.img_url:  # a photo that failed to download: try again
                 image, ph = images.download(raw.img_url, s.img_dir, referer=raw.url)
                 if image:
-                    db.run("UPDATE listings SET image=?, phash=? WHERE id=?", image, ph, raw.id)
+                    db.run(
+                        "UPDATE listings SET image=?, phash=?, img_url=? WHERE id=?",
+                        image,
+                        ph,
+                        raw.img_url,  # the address its large copy is fetched from again
+                        raw.id,
+                    )
                     if old["cel_id"]:
                         db.run(
                             "UPDATE cels SET image=?, phash=? WHERE id=? AND image=''",
