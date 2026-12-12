@@ -187,9 +187,12 @@ def test_a_listing_back_for_sale_gets_its_large_copy_again(env, monkeypatch):
     name = images.store(jpeg(900, 900), s.img_dir)[0]
     large = s.img_dir / images.large_name(name)
     large.unlink()  # as prune_large left it
-    db.run("UPDATE listings SET image = ?, active = 0 WHERE id = 'yahoo:a2'", name)
+    db.run(
+        "UPDATE listings SET image = ?, img_url = ?, active = 0 WHERE id = 'yahoo:a2'", name, EBAY
+    )
     asked = fake_fetch(monkeypatch, {EBAY_BIG: jpeg(900, 900)})
-    back = Raw("yahoo:a2", "Yahoo", "セル画", "https://example.invalid/x", yen=120000, img_url=EBAY)
+    # the listing shows another photo by now: the stored one's own address is the one fetched
+    back = Raw("yahoo:a2", "Yahoo", "セル画", "https://example.invalid/x", yen=120000, img_url=MERC)
     sweep.ingest(db, s, LLM("", "", "claude"), [back], 200.0, False)
     assert large.exists() and asked == [EBAY_BIG]
     sweep.ingest(db, s, LLM("", "", "claude"), [back], 200.0, False)
