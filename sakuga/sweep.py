@@ -234,7 +234,9 @@ def ingest(
         yen = raw.yen or (round(raw.gbp * rate) if raw.gbp and rate else None)
         gbp = raw.gbp or (raw.yen / rate if raw.yen and rate else None)
         old = db.one(
-            "SELECT ok, cel_id, yen, image, photos, photos_done FROM listings WHERE id = ?", raw.id
+            "SELECT ok, cel_id, yen, image, img_url, photos, photos_done, active FROM listings"
+            " WHERE id = ?",
+            raw.id,
         )
         if (
             old
@@ -255,10 +257,22 @@ def ingest(
                     t,
                     yen,
                 )
+            large = s.img_dir / images.large_name(old["image"])
+            # Back for sale after prune_large took its large copy. shortcut: the main photo only
+            # (further photos keep no address) and one try; `sakuga pictures` fetches one that failed.
+            # From the address stored with the photo: the listing may show another one by now.
+            if old["image"] and not old["active"] and old["img_url"] and not large.exists():
+                images.fetch_large(old["img_url"], large, raw.url)
             if not old["image"] and raw.img_url:  # a photo that failed to download: try again
                 image, ph = images.download(raw.img_url, s.img_dir, referer=raw.url)
                 if image:
-                    db.run("UPDATE listings SET image=?, phash=? WHERE id=?", image, ph, raw.id)
+                    db.run(
+                        "UPDATE listings SET image=?, phash=?, img_url=? WHERE id=?",
+                        image,
+                        ph,
+                        raw.img_url,  # the address its large copy is fetched from again
+                        raw.id,
+                    )
                     if old["cel_id"]:
                         db.run(
                             "UPDATE cels SET image=?, phash=? WHERE id=? AND image=''",
@@ -798,6 +812,8 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
         # A source not searched at all this sweep (eBay without keys) proves nothing about its listings.
         unsearched = set(ALL_SOURCES) - families
         retire(db, got["seen"], failed | unsearched, partial, checked)
+        if pruned := images.prune_large(db, s.img_dir):
+            log.info("deleted the large copy of %d photos of cels long gone", pruned)
         alerts = instant(db, s) if notify_on else []
         if baseline and ok_jobs:
             db.put("baselined", True)

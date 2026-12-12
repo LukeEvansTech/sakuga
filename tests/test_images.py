@@ -1,13 +1,16 @@
 """Larger photos: the address mapping, the fallback, the two files, the page and the back-fill."""
 
 import io
+import json
 import urllib.error
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from sakuga import images
+from sakuga import images, sweep
 from sakuga.__main__ import main
+from sakuga.llm import LLM
+from sakuga.sources import Raw
 from sakuga.web import create_app
 
 EBAY = "https://i.ebayimg.com/images/g/abcDEF/s-l225.jpg"
@@ -153,6 +156,47 @@ def test_backfill_writes_only_large_files_and_runs_twice(env, monkeypatch):
     asked.clear()
     again = images.backfill(db, s.img_dir, limit=1)
     assert again["already large"] == 1 and again["written"] == 0 and len(asked) <= 2
+
+
+def test_a_cel_long_gone_loses_its_large_copies_only(env):
+    s, db = env
+    names = {}
+    for key, colour in (("sale", (200, 0, 0)), ("lately", (0, 200, 0)), ("long", (0, 0, 200))):
+        names[key] = images.store(jpeg(900, 900, colour), s.img_dir)[0]
+    more = images.store(jpeg(900, 900, (90, 90, 0)), s.img_dir)[0]
+    db.run("UPDATE listings SET image = ? WHERE id = 'yahoo:a1'", names["sale"])
+    db.run("UPDATE listings SET image = ?, active = 0 WHERE id = 'yahoo:a2'", names["lately"])
+    db.run("UPDATE cels SET available = 0, last_seen = datetime('now', '-2 days') WHERE id = 2")
+    db.run(
+        "UPDATE listings SET image = ?, photos = ?, active = 0 WHERE cel_id = 3",
+        names["long"],
+        json.dumps([more]),
+    )
+    db.run("UPDATE cels SET available = 0, last_seen = datetime('now', '-30 days') WHERE id = 3")
+    assert images.prune_large(db, s.img_dir) == 2
+    left = {p.name for p in s.img_dir.iterdir()}
+    assert {*names.values(), more} <= left  # every 640px copy stays
+    assert {images.large_name(names["sale"]), images.large_name(names["lately"])} <= left
+    assert not {images.large_name(names["long"]), images.large_name(more)} & left
+    assert images.prune_large(db, s.img_dir) == 0
+    assert images.backfill(db, s.img_dir, dry_run=True).get("would fetch", 0) == 0
+
+
+def test_a_listing_back_for_sale_gets_its_large_copy_again(env, monkeypatch):
+    s, db = env
+    name = images.store(jpeg(900, 900), s.img_dir)[0]
+    large = s.img_dir / images.large_name(name)
+    large.unlink()  # as prune_large left it
+    db.run(
+        "UPDATE listings SET image = ?, img_url = ?, active = 0 WHERE id = 'yahoo:a2'", name, EBAY
+    )
+    asked = fake_fetch(monkeypatch, {EBAY_BIG: jpeg(900, 900)})
+    # the listing shows another photo by now: the stored one's own address is the one fetched
+    back = Raw("yahoo:a2", "Yahoo", "セル画", "https://example.invalid/x", yen=120000, img_url=MERC)
+    sweep.ingest(db, s, LLM("", "", "claude"), [back], 200.0, False)
+    assert large.exists() and asked == [EBAY_BIG]
+    sweep.ingest(db, s, LLM("", "", "claude"), [back], 200.0, False)
+    assert asked == [EBAY_BIG]  # for sale all along: not fetched again
 
 
 @pytest.mark.usefixtures("env")
