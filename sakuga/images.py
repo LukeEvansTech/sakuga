@@ -1,5 +1,6 @@
 """Listing photos: download once, keep a 640px copy on the volume (and a 1600px `-l` copy when the
-source is larger), and a perceptual hash for grouping.
+source is larger, until the cel has been off the marketplaces for GONE_DAYS), and a perceptual hash
+for grouping.
 
 Marketplace image URLs expire with the listing and some refuse hotlinking, so the pages serve the
 local copy. The pHash (DCT of a 32x32 greyscale, top-left 8x8 against its median) survives the
@@ -9,8 +10,10 @@ lands far away (measured on real relists in tests/test_catalog.py).
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import io
+import json
 import logging
 import os
 import re
@@ -29,6 +32,12 @@ UA = (
 )
 MAX_SIDE = 640
 LARGE_SIDE = 1600  # the `-l` copy a page opens when a picture is clicked
+GONE_DAYS = 7  # a cel gone this long loses its `-l` copies; one a search missed for a day has not
+# A listing whose photos keep their `-l` copy: for sale, or its cel gone only lately.
+KEPT = (
+    "(l.active = 1 OR EXISTS (SELECT 1 FROM cels c WHERE c.id = l.cel_id"
+    " AND (c.available = 1 OR c.last_seen >= ?)))"
+)
 
 
 def _dct_matrix(n: int) -> np.ndarray:
@@ -145,16 +154,38 @@ def download_more(url: str, img_dir: Path, referer: str = "", guessed: bool = Fa
     return None
 
 
+def _gone_since() -> str:
+    t = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=GONE_DAYS)
+    return t.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def prune_large(db, img_dir: Path) -> int:
+    """Delete the `-l` copy of every photo no kept listing shows: the cel has been off the
+    marketplaces for GONE_DAYS. The 640px copy stays, as grouping, the LLM and the pages read it."""
+    keep: set[str] = set()
+    for r in db.all(
+        f"SELECT image, photos FROM listings l WHERE {KEPT}", _gone_since()
+    ):  # nosec B608
+        keep.add(r["image"])
+        keep.update(json.loads(r["photos"] or "[]"))
+    gone = [p for p in img_dir.glob("*-l.jpg") if p.name.replace("-l.jpg", ".jpg") not in keep]
+    for p in gone:
+        p.unlink(missing_ok=True)
+    return len(gone)
+
+
 def backfill(db, img_dir: Path, limit: int | None = None, dry_run: bool = False) -> dict[str, int]:
     """Write the `-l` copy beside each stored main photo that has none, newest listings first. Only
     files are written: names, hashes and rows stay. Further photos keep no source address, so only
-    main photos are done. Safe beside a running sweep and to run again."""
+    main photos are done, and only those prune_large would keep. Safe beside a running sweep and to
+    run again."""
     counts = {"written": 0, "already large": 0, "source no bigger": 0, "could not fetch": 0}
     done: set[str] = set()
     fetched = 0
     rows = db.all(
-        "SELECT image, img_url, url FROM listings WHERE image != '' AND img_url != ''"
-        " ORDER BY first_seen DESC"
+        "SELECT image, img_url, url FROM listings l WHERE image != '' AND img_url != ''"
+        f" AND {KEPT} ORDER BY first_seen DESC",  # nosec B608
+        _gone_since(),
     )
     for r in rows:
         if r["image"] in done:

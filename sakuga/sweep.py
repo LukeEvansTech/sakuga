@@ -798,6 +798,8 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
         # A source not searched at all this sweep (eBay without keys) proves nothing about its listings.
         unsearched = set(ALL_SOURCES) - families
         retire(db, got["seen"], failed | unsearched, partial, checked)
+        if pruned := images.prune_large(db, s.img_dir):
+            log.info("deleted the large copy of %d photos of cels long gone", pruned)
         alerts = instant(db, s) if notify_on else []
         if baseline and ok_jobs:
             db.put("baselined", True)
