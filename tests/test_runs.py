@@ -263,3 +263,23 @@ def test_a_cross_site_run_now_starts_nothing(env, monkeypatch):
     c = TestClient(create_app(s, db))
     got = c.post("/runs/now", headers={"origin": "https://elsewhere.example"})
     assert got.status_code == 403 and not started
+
+
+@pytest.mark.usefixtures("quiet")
+def test_a_crashed_sweep_says_so_in_an_alert(env, monkeypatch):
+    s, db = env
+
+    def crash(*_a, **_k):
+        raise RuntimeError("the address of a source")
+
+    sent = []
+    monkeypatch.setattr(sweep, "ingest", crash)
+    monkeypatch.setattr(sweep.notify, "send", lambda _u, *a, **_k: sent.append(a) or "sent")
+    rid = sweep.run(db, s, llm=LLM("", "", "claude"))
+    assert db.one("SELECT status FROM runs WHERE id = ?", rid)["status"] == "failed"
+    assert [(t, b, btn) for t, b, _link, btn in sent] == [
+        ("Problem: the sweep crashed", "RuntimeError", "Open runs")  # the type, not the message
+    ]
+    sent.clear()
+    sweep.run(db, s, notify_on=False, llm=LLM("", "", "claude"))
+    assert not sent

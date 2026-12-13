@@ -145,7 +145,7 @@ def test_digest_marks_cels_only_after_send(env, monkeypatch):
         lambda u, title, body, link, lt, **kw: sent.append((title, link)) or "sent",
     )
     assert sweep.digest(db, s) == "sent"
-    assert sent[0][0] == "2 new cels today" and sent[0][1].endswith("/today")
+    assert sent[0][0].startswith("New cels: ") and sent[0][1].endswith("/today")
     assert sweep.pending(db) == []
     assert sweep.digest(db, s) == "nothing new"
 

@@ -749,16 +749,20 @@ def _instant(db: DB, s: Settings) -> list[str]:
             cel_id,
         )
         price = price_text(lst["yen"], lst["gbp"]) if lst else ""
-        title = f"GAINAX limited cel: {price}"
-        body = f"{cel['title_en'] or cel['title_jp'][:120]}\n{cel['notes']}\n{lst['source'] if lst else ''}"
+        title, body, button = notify.compose(
+            "GAINAX limited cel",
+            (cel["title_en"] or cel["title_jp"])[:120],
+            [price, lst["source"] if lst else "", cel["notes"]],
+            "cel",
+        )
         # open: the phone API's cel route; collapse: a retry after a failed Pushover send replaces
         # the phone's earlier alert.
         r = notify.send(
             s.common.apprise_urls,
             title,
-            body.strip(),
+            body,
             s.common.link(f"/cel/{cel_id}"),
-            "Open cel",
+            button,
             db=db,
             common=s.common,
             open=f"cels/{cel_id}",
@@ -873,6 +877,21 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.exception("sweep %d crashed", run_id)
         runs.finish(db, run_id, status="failed", error=f"{type(e).__name__}: {e}"[:500])
+        if notify_on:
+            # Only the exception's type: its message can quote a source's address or answer.
+            title, body, button = notify.compose(
+                "Problem", "the sweep crashed", [type(e).__name__], "runs"
+            )
+            sent = notify.send(
+                s.common.apprise_urls,
+                title,
+                body,
+                s.common.link("/runs"),
+                button,
+                db=db,
+                common=s.common,
+            )
+            log.info("crash alert: %s", sent)
     return run_id
 
 
@@ -915,27 +934,29 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
     for c in cels:
         by[c["franchise"]] = by.get(c["franchise"], 0) + 1
     label = {k: f["label"] for k, f in filters.FRANCHISES.items()}
-    lines = [
-        ", ".join(f"{n} {label.get(k, k)}" for k, n in sorted(by.items(), key=lambda x: -x[1]))
-    ]
-    for c in cels[:6]:
+    counts = ", ".join(f"{n} {label.get(k, k)}" for k, n in sorted(by.items(), key=lambda x: -x[1]))
+    facts = []
+    for c in cels[:3]:
         lst = db.one(
             "SELECT source, yen, gbp FROM listings WHERE cel_id = ? AND ok = 1"
             " ORDER BY active DESC, first_seen LIMIT 1",
             c["id"],
         )
-        lines.append(
-            f"• {(c['title_en'] or c['title_jp'])[:60]} · {price_text(lst['yen'], lst['gbp']) if lst else ''}"
-        )
+        name = (c["title_en"] or c["title_jp"])[:60]
+        facts.append(f"{name} {price_text(lst['yen'], lst['gbp'])}" if lst else name)
     n = len(cels)
-    title = f"{n} new cel{'s' if n != 1 else ''} today"
+    if n > 3:
+        facts.append(f"{n - 3} more")
+    title, body, button = notify.compose(
+        "New cels" if n != 1 else "New cel", counts, facts, "today"
+    )
     push = (
         notify.send(
             s.common.apprise_urls,
             title,
-            "\n".join(lines),
+            body,
             s.common.link("/today"),
-            "See them",
+            button,
             db=db,
             common=s.common,
         )
