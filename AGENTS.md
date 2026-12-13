@@ -29,4 +29,4 @@ how to run it; this file holds what the code does not say.
   another show, a print or a reproduction, never add a franchise. Yahoo titles are padded with other shows'
   names, so a title's franchise stands only when the LLM names it too (`catalog.wrong_show`; Dragon Ball's
   the series counts, not the character: any Dragon Ball cel stands under broly, vegeta or goku). A Yahoo category's hint (`hinted`) needs the same.
-- **Do not add evasion of bot checks** (stealth patches, captcha solving). A blocked load is retried as is.
+- **A refused source may be worked around** (owner's decision, 2026-12-13): a browser's handshake or User-Agent, a rendered browser, proxy rotation and captcha solving are all allowed for a source that refuses a plain fetch. Use the lightest one that works. As built, a blocked load is retried as is.
