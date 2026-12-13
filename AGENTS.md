@@ -9,7 +9,7 @@ how to run it; this file holds what the code does not say.
   Rules that decide anything are pure and tested: `filters.py` (regular expression), `catalog.py` (keep, group).
 - Deployed on the talos-cluster (`kubernetes/apps/custom/sakuga`), which alerts on
   `sakuga_last_success_timestamp_seconds` from `GET /metrics`. The cluster runs the image of the
-  latest `v*` tag: a merge to `main` deploys nothing until a tag is pushed and Renovate's pin PR merges. Live state: `/runs` shows each sweep
+  latest `v*` tag: a merge to `main` deploys nothing until `deploy/release.sh <version> --yes` tags it and its pin PR merges. Live state: `/runs` shows each sweep
   and the last email's result; the pod's database is `/data/sakuga.db` (`kv(key, value)`).
 - Linting: `.lefthook.toml` runs black, isort, flake8, pylint, ruff and mypy on commit with the
   configs in `.github/linters/` (super-linter runs the same); `lefthook install` once per clone.
@@ -30,3 +30,20 @@ how to run it; this file holds what the code does not say.
   names, so a title's franchise stands only when the LLM names it too (`catalog.wrong_show`; Dragon Ball's
   the series counts, not the character: any Dragon Ball cel stands under broly, vegeta or goku). A Yahoo category's hint (`hinted`) needs the same.
 - **A refused source may be worked around** (owner's decision, 2026-12-13): a browser's handshake or User-Agent, a rendered browser, proxy rotation and captcha solving are all allowed for a source that refuses a plain fetch. Use the lightest one that works. As built, a blocked load is retried as is.
+
+## Different from fieldkit's APP.md, on purpose
+
+- **Two schedules.** The sweep (`SAKUGA_SCHEDULE`, every 30 minutes) finds cels; the digest
+  (`SAKUGA_DIGEST`, daily) sends the alert and the email. A missed sweep is made up at start-up; a
+  missed digest is not, since the next one carries the same cels.
+- **No `seen.SCHEMA`.** What is new is `cels.first_seen`, because one cel has many listings: the
+  listing ID that `seen` would key on is the wrong thing to announce once.
+- **Rules live in `filters.py` and `catalog.py`,** not a `judge.py`, and the model call is the
+  app's own `llm.py`.
+- **Commands beyond the three:** `digest [--no-notify]` and `pictures [--max N] [--dry-run]`.
+- **`POST /api/v1/sweep`** is the phone's "Sweep now"; it calls the same start as the page's Run now.
+- **The cel tile and the cel page's photos are hand-written grids** (`_cels.html`, `cel.html`).
+  `picture_grid` draws a picture and one caption; a tile here carries its code, site, title, show,
+  price and state, and a photo opens its large copy. They move when the macro can carry those.
+- **The digest alert is normal priority,** not quiet: it is the one announcement of the day's cels.
+- **The crash alert carries the exception's type only.** Its message can quote a source's address.
