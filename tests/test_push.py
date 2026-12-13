@@ -82,7 +82,8 @@ def apple_answers(monkeypatch, status=200):
 
 def pushover(monkeypatch, answer="sent"):
     sent = []
-    monkeypatch.setattr(sweep.notify, "send", lambda *a, **k: sent.append((a, k)) or answer)
+    # The channels only: notify.send itself runs, so its push to the phones is the real one.
+    monkeypatch.setattr(sweep.notify, "_apprise", lambda *a, **k: sent.append((a, k)) or answer)
     monkeypatch.setattr(sweep.mail, "run", lambda *_a: ("off", []))
     return sent
 
@@ -144,7 +145,7 @@ def test_each_alert_goes_to_the_phones_with_the_same_words(app, monkeypatch):
     assert [(p["aps"]["alert"]["title"], p["aps"]["alert"]["body"]) for p, _ in phones] == [
         a[1:3] for a, _ in sent
     ]
-    cel, summary = phones
+    cel, summary = phones  # one push for each alert: never none, never two
     assert cel[0]["open"] == "cels/2" and cel[1] == "cels/2"
     assert "open" not in summary[0] and summary[1] is None
     # The open path is the phone API's cel route.
@@ -176,6 +177,7 @@ def test_with_apns_unset_nothing_reaches_apple_and_pushover_is_unchanged(app, mo
             "Mossling key frame\nSheet A-12\nYahoo",
             f"{OURS}/cel/2",
             "Open cel",
+            0,
         ),
         (
             URLS,
@@ -183,6 +185,7 @@ def test_with_apns_unset_nothing_reaches_apple_and_pushover_is_unchanged(app, mo
             sent[1][0][2],  # wording pinned in test_web
             f"{OURS}/today",
             "See them",
+            0,
         ),
     ]
     assert all(k == {} for _, k in sent)
@@ -214,6 +217,33 @@ def test_a_failed_push_never_fails_the_alert(app, monkeypatch, how):
     assert sweep.digest(db, s) == "sent"
     assert not sweep.pending(db)
     assert len(sent) == 2
+
+
+def test_an_alert_is_marked_sent_on_the_channels_answer_not_the_phones(app, monkeypatch):
+    s, db, client = app()
+    pushover(monkeypatch, "failed: down")
+    apple = apple_answers(monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    assert sweep.instant(db, s) == ["cel 2: failed: down"]
+    assert db.one("SELECT instant_sent FROM cels WHERE id = 2")["instant_sent"] is None
+    assert sweep.digest(db, s) == "failed: down"
+    assert sweep.pending(db)
+    assert len(apple.requests) == 2  # the phone took both, and neither is marked
+
+
+def test_an_alert_sent_once_is_in_the_history_once(app, monkeypatch):
+    s, db, client = app()
+    pushover(monkeypatch)
+    apple_answers(monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    sweep.instant(db, s)
+    sweep.digest(db, s)
+    r = client.get("/api/v1/notifications")
+    assert r.status_code == 200
+    assert [(n["title"], n["open"], n["state_label"]) for n in r.json()["items"]] == [
+        ("1 new cel today", None, "Sent"),
+        ("GAINAX limited cel: ¥120,000", "cels/2", "Sent"),
+    ]
 
 
 def test_push_test_with_no_devices(app, capsys):
