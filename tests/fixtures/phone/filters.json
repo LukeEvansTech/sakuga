@@ -112,6 +112,10 @@
     {
       "value": "price_desc",
       "label": "Price, high first"
+    },
+    {
+      "value": "ending",
+      "label": "Ending soonest"
     }
   ],
   "defaults": {

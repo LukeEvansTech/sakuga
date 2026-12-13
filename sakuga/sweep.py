@@ -243,11 +243,12 @@ def ingest(
         ):  # already catalogued: the admission filters (a price cut below the floor) do not apply
             seen.add(raw.id)
             db.run(
-                "UPDATE listings SET last_seen=?, active=1, yen=?, gbp=?, info=? WHERE id=?",
+                "UPDATE listings SET last_seen=?, active=1, yen=?, gbp=?, info=?, ends=? WHERE id=?",
                 t,
                 yen,
                 gbp,
                 raw.info,
+                (catalog.ends(raw.info, raw.at) or (None,))[0],
                 raw.id,
             )
             if yen and yen != old["yen"]:
@@ -394,7 +395,8 @@ def ingest(
         db.run(
             "INSERT INTO listings (id, source, cel_id, title, extra, url, img_url, image, phash, yen, gbp,"
             " info, auction, franchise, kind, verdict, ok, reason, first_seen, last_seen, photos,"
-            " photos_done, recheck, hinted) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " photos_done, recheck, hinted, ends)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             raw.id,
             raw.source,
             cel_id,
@@ -421,6 +423,7 @@ def ingest(
                 bool(more) and not image
             ),  # withheld for want of the main photo: asked once it comes
             int(c["hinted"]),
+            (catalog.ends(raw.info, raw.at) or (None,))[0],
         )
         if yen:
             db.run(
@@ -696,7 +699,7 @@ def retire(
 ) -> None:
     """Retire listings that are gone; never on a site whose search failed this sweep."""
     checked = checked or {}
-    for r in db.all("SELECT id, source, url, last_seen FROM listings WHERE active = 1"):
+    for r in db.all("SELECT id, source, url, last_seen, info, ends FROM listings WHERE active = 1"):
         src = r["source"]
         if r["id"] in seen or src in failed:
             continue
@@ -717,7 +720,7 @@ def retire(
                 )
             gone = verdict is False
         else:
-            gone = r["last_seen"] < _cutoff(src)
+            gone = r["last_seen"] < _cutoff(src) or catalog.ended(r["info"], r["ends"])
         if gone:
             db.run("UPDATE listings SET active = 0 WHERE id = ?", r["id"])
     db.run(

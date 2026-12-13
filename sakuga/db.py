@@ -13,6 +13,8 @@ from fieldkit import db as fkdb
 from fieldkit import runs
 from fieldkit.db import add_column, columns
 
+from . import catalog
+
 SCHEMA = runs.SCHEMA + """
 CREATE TABLE IF NOT EXISTS cels (
     id INTEGER PRIMARY KEY,
@@ -103,6 +105,14 @@ def migrate(c: sqlite3.Connection) -> None:
         )
         c.execute("COMMIT")
     add_column(c, "listings", "asked", "TEXT")  # when backfill last asked the LLM
+    if "ends" not in columns(c, "listings"):  # an auction's earliest end, from its time left
+        add_column(c, "listings", "ends", "TEXT")
+        rows = c.execute(
+            "SELECT id, info, last_seen FROM listings WHERE active = 1 AND auction = 1"
+        ).fetchall()
+        for r in rows:
+            e = catalog.ends(r[1], r[2])
+            c.execute("UPDATE listings SET ends = ? WHERE id = ?", (e and e[0], r[0]))
     add_column(c, "listings", "photos", "TEXT")  # further photo files stored so far (JSON)
     add_column(c, "listings", "recheck", "INTEGER NOT NULL DEFAULT 0")  # new photos: ask again
     add_column(c, "listings", "photos_tried", "TEXT")  # item page last opened for photos

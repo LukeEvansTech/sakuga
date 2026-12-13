@@ -35,6 +35,7 @@ SORTS = {
     "longest": "Longest listed",
     "price": "Price, low first",
     "price_desc": "Price, high first",
+    "ending": "Ending soonest",
 }
 SHOWS = {"available": "For sale", "gone": "No longer for sale", "all": "Everything"}
 TABS = [
@@ -78,7 +79,23 @@ def state(available, new: bool = False) -> str:
 def tile_days(c: dict, new: bool = False) -> str | None:
     """A tile's days on the market; None where the tile shows its New or Gone badge instead.
     ``new`` is the tile's grid flag (new, or new if for sale)."""
-    return f"{c['days']}d" if c["available"] and not new else None
+    if not c["available"] or new:
+        return None
+    return " · ".join(p for p in (f"{c['days']}d", ends_words(c.get("ends"))) if p)
+
+
+def ends_words(ends: str | None) -> str | None:
+    """How long an auction has left, in the largest whole unit; None where there is no end."""
+    end = parse_ts(ends)
+    if not end:
+        return None
+    left = int((end - dt.datetime.now(dt.timezone.utc)).total_seconds())
+    if left < 60:
+        return "ending now"
+    for unit, word in ((86400, "d"), (3600, "h"), (60, "min")):
+        if left >= unit:
+            return f"ends in {left // unit} {word}"
+    return None
 
 
 def parse_ts(s: str | None) -> dt.datetime | None:
@@ -147,12 +164,17 @@ def cel_view(db: DB, row) -> dict:
         label=FRANCHISES.get(row["franchise"], {}).get("label", row["franchise"]),
         title=row["title_en"] or row["title_jp"],
         code=f"{CODES.get(best.get('source', ''), '–')}-{row['id']:04d}",
+        ends=min((x["ends"] for x in live if x.get("ends")), default=None),
     )
     c.update(
         tile_kind=None if row["kind"] == "cel" else row["kind"],  # a plain cel says nothing
         gainax_word=GAINAX if row["gainax"] else None,
         kind_text=row["kind"].capitalize() + (f", {GAINAX_KIND}" if row["gainax"] else ""),
-        on_market=pages.count(c["days"], "day"),
+        on_market=" · ".join(
+            p
+            for p in (pages.count(c["days"], "day"), row["available"] and ends_words(c["ends"]))
+            if p
+        ),
     )
     return c
 
@@ -189,11 +211,15 @@ def catalogue_rows(db: DB, f: dict, limit: int = -1, offset: int = 0) -> list:
         " AND l.active = 1), (SELECT MIN(l.yen) FROM listings l WHERE l.cel_id = c.id"
         " AND l.ok = 1))"
     )
+    ends = (
+        "(SELECT MIN(l.ends) FROM listings l WHERE l.cel_id = c.id AND l.ok = 1 AND l.active = 1)"
+    )
     order = {
         "newest": "c.first_seen DESC",
         "longest": "c.first_seen ASC",
         "price": f"{price} IS NULL, {price} ASC",
         "price_desc": f"{price} DESC",
+        "ending": f"{ends} IS NULL, {ends} ASC",  # no end (a fixed price) comes last
     }.get(f["sort"], "c.first_seen DESC")
     return db.all(
         f"SELECT c.* FROM cels c WHERE {where} ORDER BY {order}, c.id DESC LIMIT ? OFFSET ?",
