@@ -434,6 +434,9 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         lambda: runs.last_success(db),
         gauges,
         what="Finish time of the last sweep that read listings.",
+        db=db,
+        schedule=s.schedule,
+        tz=s.common.timezone,
     )
 
     if start_scheduler:

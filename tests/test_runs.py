@@ -104,7 +104,7 @@ def test_old_volume_opens_reads_and_writes(tmp_path, monkeypatch):
     db = DB(s.common.db_path)
     c = TestClient(create_app(s, db))
     assert c.get("/runs").status_code == 200  # reads the old stamps
-    assert c.get("/metrics").text == OLD_METRICS  # byte for byte what the old code served
+    assert c.get("/metrics").text.startswith(OLD_METRICS)  # its own series, as the old code served
     assert db.one("SELECT status, finished FROM runs WHERE id = 3")["status"] == "interrupted"
     assert runs.last_success(db) == runs.parse("2026-11-20 08:35:00").timestamp()
     rid = runs.start(db, "cli")
