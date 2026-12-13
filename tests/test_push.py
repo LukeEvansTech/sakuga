@@ -148,6 +148,8 @@ def test_each_alert_goes_to_the_phones_with_the_same_words(app, monkeypatch):
     cel, summary = phones  # one push for each alert: never none, never two
     assert cel[0]["open"] == "cels/2" and cel[1] == "cels/2"
     assert "open" not in summary[0] and summary[1] is None
+    # the digest is quiet on the phone too: no sound; the cel alert keeps its own
+    assert "sound" not in summary[0]["aps"] and cel[0]["aps"]["sound"] == "default"
     # The open path is the phone API's cel route.
     assert client.get(f"/api/v1/{cel[0]['open']}").status_code == 200
     assert apple.requests[0].url.path == f"/3/device/{TOKEN}"
