@@ -41,6 +41,7 @@ TABS = [
     ("today", "Today", "/today"),
     ("catalogue", "Catalogue", "/catalogue"),
     ("runs", "Runs", "/runs"),
+    ("notifications", "Notifications", "/notifications"),
 ]
 CODES = {"Yahoo": "Y", "Mercari": "M", "Mandarake": "S", "Mandarake auction": "A", "eBay": "E"}
 # A cel's or a sighting's state: its word and the badge tone, for pages and phone alike.
@@ -390,6 +391,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         source_seconds=True,
     )
     pages.run_now(app, start=start)
+    pages.notifications_page(app, tpl, db=db, context=lambda _r: {"nav": "notifications"})
 
     @app.get("/log", include_in_schema=False)
     def old_log(request: Request):
