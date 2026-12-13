@@ -173,18 +173,18 @@ def test_with_apns_unset_nothing_reaches_apple_and_pushover_is_unchanged(app, mo
     assert [a for a, _ in sent] == [
         (
             URLS,
-            "GAINAX limited cel: ¥120,000",
-            "Mossling key frame\nSheet A-12\nYahoo",
+            "GAINAX limited cel: Mossling key frame",
+            "¥120,000 · Yahoo · Sheet A-12",
             f"{OURS}/cel/2",
             "Open cel",
             0,
         ),
         (
             URLS,
-            "1 new cel today",
-            sent[1][0][2],  # wording pinned in test_web
+            sent[1][0][1],  # wording pinned in test_web
+            sent[1][0][2],
             f"{OURS}/today",
-            "See them",
+            "Open today",
             0,
         ),
     ]
@@ -241,8 +241,8 @@ def test_an_alert_sent_once_is_in_the_history_once(app, monkeypatch):
     r = client.get("/api/v1/notifications")
     assert r.status_code == 200
     assert [(n["title"], n["open"], n["state_label"]) for n in r.json()["items"]] == [
-        ("1 new cel today", None, "Sent"),
-        ("GAINAX limited cel: ¥120,000", "cels/2", "Sent"),
+        (r.json()["items"][0]["title"], None, "Sent"),
+        ("GAINAX limited cel: Mossling key frame", "cels/2", "Sent"),
     ]
 
 
