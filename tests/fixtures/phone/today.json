@@ -35,7 +35,8 @@
   "digest": {
     "created_at": "2026-01-02T08:00:00Z",
     "cels": 2,
-    "result": "sent"
+    "result": "sent",
+    "title": "In the digest of Fri 2 Jan 2026, 08:00"
   },
   "sent": [
     {
