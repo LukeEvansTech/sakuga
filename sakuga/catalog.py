@@ -128,8 +128,9 @@ def group(
     return None
 
 
-LEFT = re.compile(r"残り時間\s*(\d+)\s*(日|時間|分)")
-UNIT = {"日": 86400, "時間": 3600, "分": 60}
+# Buyee's card in Japanese ("残り時間 11時間") or in English ("11 hours", its label already cut)
+LEFT = re.compile(r"(?:残り時間\s*|^)(\d+)\s*(日|時間|分|day|hour|min)")
+UNIT = {"日": 86400, "時間": 3600, "分": 60, "day": 86400, "hour": 3600, "min": 60}
 TS = "%Y-%m-%d %H:%M:%S"
 
 
@@ -144,3 +145,11 @@ def ends(info: str | None, seen: str) -> tuple[str, str] | None:
         (t + dt.timedelta(seconds=n * unit)).strftime(TS),
         (t + dt.timedelta(seconds=(n + 1) * unit)).strftime(TS),
     )
+
+
+def ended(info: str | None, seen: str) -> bool:
+    """Whether an auction out of the search is past the end its time left gave, an hour over for
+    late bids, which extend it."""
+    end = ends(info, seen)
+    hour_ago = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).strftime(TS)
+    return bool(end and end[1] < hour_ago)

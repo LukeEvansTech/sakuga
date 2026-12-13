@@ -108,7 +108,7 @@ def migrate(c: sqlite3.Connection) -> None:
     if "ends" not in columns(c, "listings"):  # an auction's earliest end, from its time left
         add_column(c, "listings", "ends", "TEXT")
         rows = c.execute(
-            "SELECT id, info, last_seen FROM listings WHERE active = 1 AND info LIKE '%残り時間%'"
+            "SELECT id, info, last_seen FROM listings WHERE active = 1 AND auction = 1"
         ).fetchall()
         for r in rows:
             e = catalog.ends(r[1], r[2])

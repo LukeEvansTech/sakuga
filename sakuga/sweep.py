@@ -216,11 +216,13 @@ def ingest(
     baseline: bool,
     quiet: frozenset[str] | set[str] = frozenset(),
     quiet_franchises: frozenset[str] | set[str] = frozenset(),
+    read: str = "",
 ) -> dict:
     """Store and catalogue one sweep's listings. Returns counts and the new cel ids.
 
     quiet holds sources, and quiet_franchises franchises, still on their first read: their new cels
-    are baseline, never announced (a franchise added later brings years of listings at once)."""
+    are baseline, never announced (a franchise added later brings years of listings at once).
+    read is when the sites were read, which a time left counts from: minutes before this runs."""
     t = now()
     seen: set[str] = set()
     kept, new_cels = 0, []
@@ -248,7 +250,7 @@ def ingest(
                 yen,
                 gbp,
                 raw.info,
-                (catalog.ends(raw.info, t) or (None,))[0],
+                (catalog.ends(raw.info, read or t) or (None,))[0],
                 raw.id,
             )
             if yen and yen != old["yen"]:
@@ -423,7 +425,7 @@ def ingest(
                 bool(more) and not image
             ),  # withheld for want of the main photo: asked once it comes
             int(c["hinted"]),
-            (catalog.ends(raw.info, t) or (None,))[0],
+            (catalog.ends(raw.info, read or t) or (None,))[0],
         )
         if yen:
             db.run(
@@ -720,12 +722,7 @@ def retire(
                 )
             gone = verdict is False
         else:
-            # out of the search and past the end its time left gave, an hour over for late bids
-            end = catalog.ends(r["info"], r["last_seen"])
-            hour_ago = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).strftime(
-                catalog.TS
-            )
-            gone = r["last_seen"] < _cutoff(src) or bool(end and end[1] < hour_ago)
+            gone = r["last_seen"] < _cutoff(src) or catalog.ended(r["info"], r["last_seen"])
         if gone:
             db.run("UPDATE listings SET active = 0 WHERE id = ?", r["id"])
     db.run(
@@ -804,6 +801,7 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
     run_id = 0
     try:
         run_id = runs.start(db, trigger)
+        read = now()
         raws, failed, partial, checked = collect(s, db, run_id, to_check(db))
         row = db.one(
             "SELECT COUNT(*) n FROM run_sources WHERE run_id = ? AND count IS NOT NULL", run_id
@@ -825,7 +823,7 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
             known_f = list(FIRST_FRANCHISES) if not baseline else []
         quiet_f = set(FRANCHISES) - set(known_f)
         recheck_dragon_ball(db)  # before ingest, so no relist inherits a rejection it reverses
-        got = ingest(db, s, model, raws, rate, baseline, quiet, quiet_f)
+        got = ingest(db, s, model, raws, rate, baseline, quiet, quiet_f, read)
         recheck_wrong_show(db)
         backfill(db, model, s)
         reconcile_hidden(db)

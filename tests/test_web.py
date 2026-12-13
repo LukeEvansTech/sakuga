@@ -858,6 +858,9 @@ def test_an_auction_ends_when_its_time_left_runs_out():
     )
     assert catalog.ends("残り時間 1日", seen) == ("2026-12-13 00:35:05", "2026-12-14 00:35:05")
     assert catalog.ends("残り時間 30分", seen)[1] == "2026-12-12 01:06:05"
+    assert catalog.ends("11 hours · bids 3", seen) == catalog.ends("残り時間 11時間", seen)
+    assert catalog.ends("2 days · bids 0", seen)[0] == "2026-12-14 00:35:05"
+    assert catalog.ends("auction", seen) is None and catalog.ends("shop", seen) is None
     assert catalog.ends("fixed price", seen) is None and catalog.ends(None, seen) is None
 
 
