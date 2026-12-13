@@ -528,6 +528,13 @@ def mount_phone(  # pylint: disable=too-many-locals
             "price": price(c["best"].get("yen"), c["best"].get("gbp")),
         }
 
+    def seen_words(x) -> str:
+        """A sighting's details and when it was seen and gone, as the cel page's table says them."""
+        parts = [details(x), f"seen {pages.local(x['first_seen'], s.common.timezone)}"]
+        if not x["active"]:
+            parts.append(f"gone {pages.local(x['last_seen'], s.common.timezone)}")
+        return " · ".join(p for p in parts if p)
+
     @app.get("/api/v1/today")
     def today() -> dict[str, Any]:
         v = today_view(db)
@@ -535,7 +542,12 @@ def mount_phone(  # pylint: disable=too-many-locals
         return {
             "fresh": [card(c, new=True) for c in v["fresh"]],
             "digest": (
-                {"created_at": api.iso(d["created"]), "cels": d["cels"], "result": d["result"]}
+                {
+                    "created_at": api.iso(d["created"]),
+                    "cels": d["cels"],
+                    "result": d["result"],
+                    "title": f"In the digest of {pages.local(d['created'], s.common.timezone)}",
+                }
                 if d
                 else None
             ),
@@ -562,7 +574,9 @@ def mount_phone(  # pylint: disable=too-many-locals
         page = api.page_number(request)
         rows = catalogue_rows(db, f, api.PER_PAGE, (page - 1) * api.PER_PAGE)
         items = [card(cel_view(db, r)) for r in rows]
-        return api.paged(items, page, catalogue_count(db, f))
+        total = catalogue_count(db, f)
+        # the count as the page's heading says it, so the phone words no number
+        return api.paged(items, page, total) | {"summary": pages.count(total, "cel", sep=True)}
 
     @app.get("/api/v1/cels/{cel_id}")
     def cel(cel_id: str) -> dict[str, Any]:
@@ -590,6 +604,7 @@ def mount_phone(  # pylint: disable=too-many-locals
                 "state_word": STATES[state(x["active"])]["word"],
                 "tone": STATES[state(x["active"])]["tone"],
                 "details": details(x),
+                "subtitle": seen_words(x),
                 "first_seen_at": api.iso(x["first_seen"]),
                 "last_seen_at": api.iso(x["last_seen"]),
                 "price": price(x["yen"], x["gbp"]),
