@@ -45,5 +45,4 @@ how to run it; this file holds what the code does not say.
 - **The cel tile and the cel page's photos are hand-written grids** (`_cels.html`, `cel.html`).
   `picture_grid` draws a picture and one caption; a tile here carries its code, site, title, show,
   price and state, and a photo opens its large copy. They move when the macro can carry those.
-- **The digest alert is normal priority,** not quiet: it is the one announcement of the day's cels.
 - **The crash alert carries the exception's type only.** Its message can quote a source's address.
