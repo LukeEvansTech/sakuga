@@ -958,6 +958,7 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
             body,
             s.common.link("/today"),
             button,
+            notify.QUIET,  # a digest is quiet, as every app's is
             db=db,
             common=s.common,
         )

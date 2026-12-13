@@ -185,7 +185,7 @@ def test_with_apns_unset_nothing_reaches_apple_and_pushover_is_unchanged(app, mo
             sent[1][0][2],
             f"{OURS}/today",
             "Open today",
-            0,
+            sweep.notify.QUIET,  # a digest is quiet
         ),
     ]
     assert all(k == {} for _, k in sent)
