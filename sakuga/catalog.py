@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 from dataclasses import dataclass
 from typing import Callable
@@ -125,3 +126,21 @@ def group(
         if same and same(cel_id):
             return cel_id
     return None
+
+
+LEFT = re.compile(r"残り時間\s*(\d+)\s*(日|時間|分)")
+UNIT = {"日": 86400, "時間": 3600, "分": 60}
+TS = "%Y-%m-%d %H:%M:%S"
+
+
+def ends(info: str | None, seen: str) -> tuple[str, str] | None:
+    """When an auction ends, from the time left its search row showed at ``seen``: the earliest and
+    the latest moment, since the row gives whole days, hours or minutes. None when it shows none."""
+    m = LEFT.search(info or "")
+    if not m:
+        return None
+    t, n, unit = dt.datetime.strptime(seen, TS), int(m[1]), UNIT[m[2]]
+    return (
+        (t + dt.timedelta(seconds=n * unit)).strftime(TS),
+        (t + dt.timedelta(seconds=(n + 1) * unit)).strftime(TS),
+    )

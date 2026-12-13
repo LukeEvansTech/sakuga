@@ -7,7 +7,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 from fieldkit import notify, runs
-from sakuga import config, sweep
+from sakuga import catalog, config, sweep, web
 from sakuga.db import DB
 from sakuga.llm import LLM
 from sakuga.sources import Raw
@@ -844,3 +844,57 @@ def test_notifications_is_the_last_tab_and_answers(env):
     assert page.text.count('aria-current="page"') == 1  # its own tab is the one marked
     marked = page.text[page.text.index('aria-current="page"') - 80 :][:200]
     assert "/notifications" in marked
+
+
+def later(**k) -> str:
+    return (dt.datetime.now(dt.timezone.utc) + dt.timedelta(**k)).strftime(catalog.TS)
+
+
+def test_an_auction_ends_when_its_time_left_runs_out():
+    seen = "2026-12-12 00:35:05"
+    assert catalog.ends("残り時間 11時間 · 入札件数 0", seen) == (
+        "2026-12-12 11:35:05",
+        "2026-12-12 12:35:05",
+    )
+    assert catalog.ends("残り時間 1日", seen) == ("2026-12-13 00:35:05", "2026-12-14 00:35:05")
+    assert catalog.ends("残り時間 30分", seen)[1] == "2026-12-12 01:06:05"
+    assert catalog.ends("fixed price", seen) is None and catalog.ends(None, seen) is None
+
+
+def test_an_ended_auction_out_of_the_search_is_gone_and_a_running_one_is_kept(env):
+    _, db = env
+    # a1: 11 hours left when seen two days ago. a3: a day left when seen two hours ago.
+    db.run(
+        "UPDATE listings SET last_seen = ?, info = '残り時間 11時間' WHERE id = 'yahoo:a1'",
+        later(days=-2),
+    )
+    db.run(
+        "UPDATE listings SET last_seen = ?, info = '残り時間 1日' WHERE id = 'yahoo:a3'",
+        later(hours=-2),
+    )
+    sweep.retire(db, seen=set(), failed={"Mercari"})
+    active = {
+        r["id"] for r in db.all("SELECT id FROM listings WHERE active = 1 AND source = 'Yahoo'")
+    }
+    assert "yahoo:a1" not in active and "yahoo:a3" in active
+    # a failed search is not an empty one: nothing of that site retires, ended or not
+    db.run("UPDATE listings SET active = 1 WHERE id = 'yahoo:a1'")
+    sweep.retire(db, seen=set(), failed={"Yahoo", "Mercari"})
+    assert db.one("SELECT active FROM listings WHERE id = 'yahoo:a1'")["active"] == 1
+
+
+def test_ending_soonest_puts_the_nearest_end_first_and_no_end_last(env):
+    _, db = env
+    db.run("UPDATE cels SET available = 1, rejected = 0")
+    db.run("UPDATE listings SET active = 1, ok = 1, ends = NULL")
+    db.run("UPDATE listings SET ends = ? WHERE cel_id = 3", later(hours=5, minutes=30))
+    db.run("UPDATE listings SET ends = ? WHERE cel_id = 1", later(days=2, hours=1))
+    f = web.DEFAULTS | {"sort": "ending"}
+    rows = web.catalogue_rows(db, f)
+    assert [r["id"] for r in rows][:2] == [3, 1] and rows[-1]["id"] == 2
+    views = {r["id"]: web.cel_view(db, r) for r in rows}
+    assert web.tile_days(views[3]).endswith(" · ends in 5 h")
+    assert web.tile_days(views[1]).endswith(" · ends in 2 d")
+    assert " · " not in web.tile_days(views[2])
+    assert views[3]["on_market"].endswith(" · ends in 5 h")
+    assert web.ends_words(later(seconds=-5)) == "ending now"
