@@ -890,6 +890,7 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
                 button,
                 db=db,
                 common=s.common,
+                collapse="problem",  # a second crash replaces the first on the phone
             )
             log.info("crash alert: %s", sent)
     return run_id
