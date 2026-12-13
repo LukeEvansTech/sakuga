@@ -4,21 +4,21 @@
 from __future__ import annotations
 
 import datetime as dt
-import re
 import threading
 import time
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import (
-    FileResponse,
     HTMLResponse,
     JSONResponse,
     RedirectResponse,
 )
 from fastapi.templating import Jinja2Templates
-from fieldkit import api, design, guard, metrics, pages, runs, scheduler
+from fieldkit import api, design, guard
+from fieldkit import images as fkimages
+from fieldkit import metrics, pages, runs, scheduler
 
 from . import mail, sweep
 from .config import Settings
@@ -27,7 +27,6 @@ from .filters import FRANCHISES
 from .images import large_name
 
 HERE = Path(__file__).resolve().parent
-SAFE_NAME = re.compile(r"^[a-f0-9]{24}(-l)?\.jpg$")
 SOURCES = ["Yahoo", "Mercari", "Mandarake", "Mandarake auction", "eBay"]
 KINDS = {"cel": "Cel", "genga": "Genga", "douga": "Douga"}
 SORTS = {
@@ -431,15 +430,8 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             raise pages.not_found("No digest email sent yet", "Open Runs", "/runs")
         return HTMLResponse(html)
 
-    @app.get("/img/{name}")
-    def img(name: str):
-        if not SAFE_NAME.match(name) or not (s.img_dir / name).exists():
-            raise HTTPException(404, "no such image")
-        return FileResponse(
-            s.img_dir / name,
-            media_type="image/jpeg",
-            headers={"Cache-Control": "public, max-age=31536000, immutable"},
-        )
+    # a name is the hash of the photo's original bytes, the larger copy's too: never new content
+    fkimages.mount(app, s.img_dir)
 
     def gauges() -> dict:
         last = db.one("SELECT status FROM runs WHERE status != 'running' ORDER BY id DESC LIMIT 1")

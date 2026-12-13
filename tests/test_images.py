@@ -118,6 +118,11 @@ def test_the_cel_page_opens_the_larger_copy(env):
     assert 'href="/img/' not in page
     assert c.get(f"/img/{images.large_name(big)}").status_code == 200
     assert c.get(f"/img/{big}.tmp").status_code == 404
+    # kept by the browser and the phone for a year, never by a shared cache; unchanged is a 304
+    got = c.get(f"/img/{big}")
+    kept = got.headers["cache-control"]
+    assert "private" in kept and "immutable" in kept and "public" not in kept
+    assert c.get(f"/img/{big}", headers={"If-None-Match": got.headers["etag"]}).status_code == 304
     cel = c.get("/api/v1/cels/3").json()
     assert dict(zip(cel["photos"], cel["photos_full"])) == {
         f"/img/{big}": f"/img/{images.large_name(big)}",
