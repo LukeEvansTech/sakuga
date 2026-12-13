@@ -699,7 +699,7 @@ def retire(
 ) -> None:
     """Retire listings that are gone; never on a site whose search failed this sweep."""
     checked = checked or {}
-    for r in db.all("SELECT id, source, url, last_seen, info FROM listings WHERE active = 1"):
+    for r in db.all("SELECT id, source, url, last_seen, info, ends FROM listings WHERE active = 1"):
         src = r["source"]
         if r["id"] in seen or src in failed:
             continue
@@ -720,7 +720,7 @@ def retire(
                 )
             gone = verdict is False
         else:
-            gone = r["last_seen"] < _cutoff(src) or catalog.ended(r["info"], r["last_seen"])
+            gone = r["last_seen"] < _cutoff(src) or catalog.ended(r["info"], r["ends"])
         if gone:
             db.run("UPDATE listings SET active = 0 WHERE id = ?", r["id"])
     db.run(

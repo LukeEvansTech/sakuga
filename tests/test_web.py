@@ -868,12 +868,14 @@ def test_an_ended_auction_out_of_the_search_is_gone_and_a_running_one_is_kept(en
     _, db = env
     # a1: 11 hours left when seen two days ago. a3: a day left when seen two hours ago.
     db.run(
-        "UPDATE listings SET last_seen = ?, info = '残り時間 11時間' WHERE id = 'yahoo:a1'",
+        "UPDATE listings SET last_seen = ?, ends = ?, info = '残り時間 11時間' WHERE id = 'yahoo:a1'",
         later(days=-2),
+        later(days=-2, hours=11),
     )
     db.run(
-        "UPDATE listings SET last_seen = ?, info = '残り時間 1日' WHERE id = 'yahoo:a3'",
+        "UPDATE listings SET last_seen = ?, ends = ?, info = '残り時間 1日' WHERE id = 'yahoo:a3'",
         later(hours=-2),
+        later(hours=22),
     )
     sweep.retire(db, seen=set(), failed={"Mercari"})
     active = {

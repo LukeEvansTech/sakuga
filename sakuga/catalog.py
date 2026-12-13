@@ -147,9 +147,11 @@ def ends(info: str | None, seen: str) -> tuple[str, str] | None:
     )
 
 
-def ended(info: str | None, seen: str) -> bool:
-    """Whether an auction out of the search is past the end its time left gave, an hour over for
-    late bids, which extend it."""
-    end = ends(info, seen)
-    hour_ago = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).strftime(TS)
-    return bool(end and end[1] < hour_ago)
+def ended(info: str | None, earliest: str | None) -> bool:
+    """Whether an auction out of the search is past its end: its stored earliest end, the one unit
+    its time left rounds by, and an hour over for late bids, which extend it."""
+    m = LEFT.search(info or "")
+    if not m or not earliest:
+        return False
+    latest = dt.datetime.strptime(earliest, TS) + dt.timedelta(seconds=UNIT[m[2]] + 3600)
+    return latest < dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
