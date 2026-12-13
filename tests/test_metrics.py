@@ -83,11 +83,13 @@ def served(request, tmp_path, monkeypatch):
     return request.param, TestClient(create_app(s, db)), s
 
 
-def test_metrics_are_byte_for_byte_the_old_text(served):
+def test_own_metrics_are_byte_for_byte_the_old_text(served):
     name, c, _ = served
     r = c.get("/metrics")
     assert r.headers["content-type"].startswith("text/plain")
-    assert r.text == GOLDEN[name]
+    assert r.text.startswith(GOLDEN[name])  # the shared fieldkit_* series follow its own
+    assert 'fieldkit_build_info{app="sakuga"' in r.text
+    assert "fieldkit_schedule" in r.text or "fieldkit_run" in r.text
 
 
 def test_health_body_is_unchanged(served):

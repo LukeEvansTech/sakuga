@@ -119,7 +119,7 @@ def test_runs_words_the_schedule(env):
     s, db = env
     s = dataclasses.replace(s, schedule="*/30 * * * *", digest_schedule="0 8 * * *")
     page = TestClient(create_app(s, db)).get("/runs").text
-    assert "every 30 minutes" in page and "Next run in " in page
+    assert "every 30 minutes" in page and "Next run " in page  # "now" in the last minute
     assert "daily at 08:00" in page  # the digest's, in its own panel
     assert "*/30" not in page
 
