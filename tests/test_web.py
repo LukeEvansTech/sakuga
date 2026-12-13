@@ -901,3 +901,15 @@ def test_ending_soonest_puts_the_nearest_end_first_and_no_end_last(env):
     assert " · " not in web.tile_days(views[2])
     assert views[3]["on_market"].endswith(" · ends in 5 h")
     assert web.ends_words(later(seconds=-5)) == "ending now"
+
+
+def test_a_listing_ends_by_when_its_row_was_read_not_when_it_was_stored(env):
+    s, db = env
+    raw = Raw(
+        id="yahoo:a3", source="Yahoo", title="x", url="u", info="残り時間 2時間", auction=True
+    )
+    raw.at = "2026-12-12 00:35:05"
+    sweep.ingest(db, s, LLM("", "", ""), [raw], 190.0, False)
+    assert (
+        db.one("SELECT ends FROM listings WHERE id = 'yahoo:a3'")["ends"] == "2026-12-12 02:35:05"
+    )

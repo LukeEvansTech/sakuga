@@ -13,6 +13,7 @@ All four work from headless Chromium outside Japan (checked 2026-11-05):
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 import urllib.parse
 from dataclasses import dataclass, field
@@ -69,6 +70,11 @@ class Raw:
     auction: bool = False
     cel_category: bool = False
     lang: str = "ja"  # "en" where the title is English (eBay)
+    # when its row was read, which a time left counts from: a sweep stores it minutes later
+    at: str = field(
+        default_factory=lambda: dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+        compare=False,
+    )
     photos: list[str] | None = None  # the listing's further photos; None until gathered
     hint: str = ""  # the franchise of the Yahoo category it was found in
     meta: dict = field(default_factory=dict)

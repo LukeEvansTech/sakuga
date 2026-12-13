@@ -216,13 +216,11 @@ def ingest(
     baseline: bool,
     quiet: frozenset[str] | set[str] = frozenset(),
     quiet_franchises: frozenset[str] | set[str] = frozenset(),
-    read: str = "",
 ) -> dict:
     """Store and catalogue one sweep's listings. Returns counts and the new cel ids.
 
     quiet holds sources, and quiet_franchises franchises, still on their first read: their new cels
-    are baseline, never announced (a franchise added later brings years of listings at once).
-    read is when the sites were read, which a time left counts from: minutes before this runs."""
+    are baseline, never announced (a franchise added later brings years of listings at once)."""
     t = now()
     seen: set[str] = set()
     kept, new_cels = 0, []
@@ -250,7 +248,7 @@ def ingest(
                 yen,
                 gbp,
                 raw.info,
-                (catalog.ends(raw.info, read or t) or (None,))[0],
+                (catalog.ends(raw.info, raw.at) or (None,))[0],
                 raw.id,
             )
             if yen and yen != old["yen"]:
@@ -425,7 +423,7 @@ def ingest(
                 bool(more) and not image
             ),  # withheld for want of the main photo: asked once it comes
             int(c["hinted"]),
-            (catalog.ends(raw.info, read or t) or (None,))[0],
+            (catalog.ends(raw.info, raw.at) or (None,))[0],
         )
         if yen:
             db.run(
@@ -801,7 +799,6 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
     run_id = 0
     try:
         run_id = runs.start(db, trigger)
-        read = now()
         raws, failed, partial, checked = collect(s, db, run_id, to_check(db))
         row = db.one(
             "SELECT COUNT(*) n FROM run_sources WHERE run_id = ? AND count IS NOT NULL", run_id
@@ -823,7 +820,7 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
             known_f = list(FIRST_FRANCHISES) if not baseline else []
         quiet_f = set(FRANCHISES) - set(known_f)
         recheck_dragon_ball(db)  # before ingest, so no relist inherits a rejection it reverses
-        got = ingest(db, s, model, raws, rate, baseline, quiet, quiet_f, read)
+        got = ingest(db, s, model, raws, rate, baseline, quiet, quiet_f)
         recheck_wrong_show(db)
         backfill(db, model, s)
         reconcile_hidden(db)
