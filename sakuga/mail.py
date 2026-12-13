@@ -9,15 +9,13 @@ cel is emailed once, and one the email missed while the relay was down goes in t
 from __future__ import annotations
 
 import datetime as dt
-import io
 import logging
-import smtplib
-import ssl
-from email.message import EmailMessage
-from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
 
-from jinja2 import Environment, FileSystemLoader, select_autoescape
+from fieldkit import design
+from fieldkit import mail as fkmail
+from fieldkit import notify
+from jinja2 import ChoiceLoader, Environment, FileSystemLoader, select_autoescape
 
 from .config import Settings
 from .db import DB
@@ -39,7 +37,8 @@ CODES = {
 }
 HERE = Path(__file__).resolve().parent
 ENV = Environment(
-    loader=FileSystemLoader(HERE / "templates"), autoescape=select_autoescape(["html"])
+    loader=ChoiceLoader([FileSystemLoader(HERE / "templates"), FileSystemLoader(design.PATH)]),
+    autoescape=select_autoescape(["html"]),
 )
 
 
@@ -127,33 +126,45 @@ def subject(g: dict) -> str:
     return f"Sakuga: {n} new cel{'s' if n != 1 else ''} ({parts})"
 
 
-def _thumb(path: Path) -> bytes | None:
-    """A small JPEG of the catalogue photo, or None (the card shows without one)."""
-    from PIL import Image  # pylint: disable=import-outside-toplevel
-
-    try:
-        with Image.open(path) as im:
-            im = im.convert("RGB")
-            im.thumbnail((THUMB, THUMB))
-            out = io.BytesIO()
-            im.save(out, "JPEG", quality=80)
-            return out.getvalue()
-    except (OSError, ValueError):
-        return None
+def _price(c: dict) -> str:
+    if c["yen"]:
+        return f"¥{c['yen']:,}" + (f" ~£{c['gbp']:,.0f}" if c["gbp"] else "")
+    return f"£{c['gbp']:,.0f}" if c["gbp"] else "No price"
 
 
-def render(s: Settings, g: dict, img) -> tuple[str, str]:
-    """(html, plain text). ``img(cel)`` returns the photo's src, or '' for none."""
+def _facts(c: dict) -> str:
+    """One line under the price: code, show, kind, how it sells, where, and the LLM's note."""
+    parts = [c["code"], c["label"], c["kind"] if c["kind"] != "cel" else ""]
+    parts += ["auction" if c["auction"] else "fixed price", ", ".join(c["sources"]), c["notes"]]
+    return " · ".join(p for p in parts if p)
+
+
+def render(s: Settings, g: dict, src) -> tuple[str, str]:
+    """(html, plain text). ``src(key)`` returns a photo's address, or '' for none."""
     title = subject(g)
-    html = ENV.get_template("digest_email.html").render(
-        g=g, img=img, link=s.common.link, title=title
+    n = len(g["cels"])
+    health = health_text(g)
+    html = ENV.get_template("mail.html").render(
+        d=design.mail("sakuga"),
+        g=g,
+        src=src,
+        link=s.common.link,
+        subject=title,
+        heading=f"{n} new cel{'s' if n != 1 else ''}" if n else "No new cels",
+        summary="".join(f"{k} {label}, " for label, k in g["by"])[:-2]
+        + (". " if g["by"] else "")
+        + f"{g['available']} for sale in all.",
+        health=health,
+        coverage=[health + (f" LLM ${g['cost']:.2f}." if g["cost"] else "")],
+        price=_price,
+        facts=_facts,
     )
     lines = [title, ""]
     for c in g["cels"]:
         price = f"¥{c['yen']:,}" if c["yen"] else (f"£{c['gbp']:,.0f}" if c["gbp"] else "")
         url = s.common.link(f"/cel/{c['id']}")
         lines.append(f"{c['code']}  {c['title']}  {price}  {url}")
-    lines += ["", health_text(g), "", s.common.link("/today")]
+    lines += ["", health, "", s.common.link("/today")]
     return html, "\n".join(lines)
 
 
@@ -170,38 +181,16 @@ def health_text(g: dict) -> str:
 
 def send(s: Settings, g: dict) -> str:
     """Send the email; 'sent' or 'failed: <reason>'."""
-    cids: dict[str, tuple[str, bytes]] = {}
-    for c in g["cels"]:
-        if len(cids) < MAX_PHOTOS and c["image"] and c["image"] not in cids:
-            data = _thumb(s.img_dir / c["image"])
-            if data:
-                cids[c["image"]] = (make_msgid(domain="sakuga")[1:-1], data)
-    html, text = render(s, g, lambda c: f"cid:{cids[c['image']][0]}" if c["image"] in cids else "")
-    msg = EmailMessage()
-    msg["Subject"] = subject(g)
-    msg["From"] = formataddr(("Sakuga", s.common.mail_from))
-    msg["To"] = s.common.mail_to
-    msg["Date"] = formatdate(localtime=True)
-    msg["Message-ID"] = make_msgid(domain=s.common.mail_from.rpartition("@")[2] or "sakuga")
-    msg.set_content(text)
-    msg.add_alternative(html, subtype="html")
-    body = msg.get_body(("html",))
-    for cid, data in cids.values():
-        if isinstance(body, EmailMessage):
-            body.add_related(data, "image", "jpeg", cid=f"<{cid}>", disposition="inline")
-    try:
-        with smtplib.SMTP(s.common.smtp_host, s.common.smtp_port, timeout=60) as smtp:
-            smtp.ehlo()
-            if smtp.has_extn("starttls"):
-                smtp.starttls(context=ssl.create_default_context())
-                smtp.ehlo()
-            refused = smtp.send_message(msg)
-    except (OSError, smtplib.SMTPException) as e:
-        log.warning("digest email failed: %s", type(e).__name__)
-        return f"failed: {type(e).__name__}"
-    if refused:
-        return f"failed: {len(refused)} recipient(s) refused"
-    return "sent"
+    c = s.common
+    photos = fkmail.Photos(domain="sakuga", limit=MAX_PHOTOS + 1)
+    photos.add("icon", design.icon_jpeg("sakuga"))
+    for cel in g["cels"]:
+        if cel["image"]:
+            photos.add(cel["image"], fkmail.thumb(s.img_dir / cel["image"], THUMB))
+    html, text = render(s, g, photos.src)
+    return fkmail.send(
+        c.smtp_host, c.smtp_port, c.mail_from, c.mail_to, subject(g), html, text, photos, "Sakuga"
+    )
 
 
 def run(db: DB, s: Settings) -> tuple[str, list[int]]:
@@ -213,6 +202,7 @@ def run(db: DB, s: Settings) -> tuple[str, list[int]]:
 
     g = gather(db, dt.datetime.now(ZoneInfo(s.common.timezone)))
     res = send(s, g)
+    notify.keep(db, subject(g), "", res, link=s.common.link("/digest/last"))  # in the history
     if res == "sent":
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         with db.tx() as con:
@@ -220,7 +210,10 @@ def run(db: DB, s: Settings) -> tuple[str, list[int]]:
                 "UPDATE cels SET mailed = ? WHERE id = ?", [(stamp, c["id"]) for c in g["cels"]]
             )
         db.put(LAST_RUN, g["last_run"])
-        web = render(s, g, lambda c: s.common.link(f"/img/{c['image']}") if c["image"] else "")[0]
+        # The web copy: photos by address, and no icon (the page is the app's own).
+        web = render(
+            s, g, lambda key: s.common.link(f"/img/{key}") if key and key != "icon" else ""
+        )[0]
         db.put(LAST_HTML, web)
     db.put(LAST_RESULT, f"{dt.datetime.now().isoformat(timespec='minutes')} {res}")
     log.info("digest email of %d cels: %s", len(g["cels"]), res)

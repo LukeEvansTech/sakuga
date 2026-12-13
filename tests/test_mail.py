@@ -54,7 +54,7 @@ def mailed(env, monkeypatch):  # pylint: disable=redefined-outer-name
         ),
     )
     FakeSMTP.sent, FakeSMTP.fail = [], False
-    monkeypatch.setattr(mail.smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setattr(mail.fkmail.smtplib, "SMTP", FakeSMTP)
     return s, db
 
 
@@ -97,7 +97,12 @@ def test_email_alone_delivers_the_digest(mailed, monkeypatch):
     assert "https://sakuga.example.invalid/cel/2" in html
     assert "cid:" in html  # the photo is attached, not linked
     inline = [p for p in msg.walk() if p.get_content_type() == "image/jpeg"]
-    assert len(inline) == 1 and len(inline[0].get_content()) < 20_000  # a thumbnail
+    # the app's icon and the photo's thumbnail
+    assert len(inline) == 2 and all(len(p.get_content()) < 20_000 for p in inline)
+    assert "https://sakuga.example.invalid/today" in html  # a way into the app, new cels or none
+    assert 'class="fk-card"' in html and "prefers-color-scheme: dark" in html  # the shared mail
+    kept = db.all("SELECT title, status FROM fk_notifications")
+    assert [(k["title"], k["status"]) for k in kept] == [("Sakuga: 3 new cels (3 Eva)", "sent")]
     row = db.one("SELECT result FROM digests")
     assert row["result"] == "push off, email sent"
 

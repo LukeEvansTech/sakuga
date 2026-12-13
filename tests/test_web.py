@@ -834,3 +834,13 @@ def test_settings_read_the_deployed_variable_names(tmp_path, monkeypatch):
     assert s.common.mail_on and s.common.link("/today").endswith(".invalid/today")
     assert (s.digest_schedule, s.tries) == ("5 7 * * *", 5)
     assert s.common.db_path == tmp_path / "sakuga.db" and s.img_dir.is_dir()
+
+
+def test_notifications_is_the_last_tab_and_answers(env):
+    s, db = env
+    page = TestClient(create_app(s, db)).get("/notifications")
+    assert page.status_code == 200
+    assert page.text.index('href="/runs"') < page.text.index('href="/notifications"')
+    assert page.text.count('aria-current="page"') == 1  # its own tab is the one marked
+    marked = page.text[page.text.index('aria-current="page"') - 80 :][:200]
+    assert "/notifications" in marked

@@ -1,0 +1,11 @@
+{# The daily email. g from mail.gather, src(key) -> a photo's address ('' for none),
+   link(path) -> absolute URL, d from fieldkit.design.mail. #}
+{% import "fieldkit_mail.html" as m %}
+{% call m.frame(d, subject, heading, summary, g.now.strftime('%a %-d %b'), src("icon")) %}
+  {% if not g.runs or g.bad_runs %}{{ m.note(d, health, "bad") }}{% endif %}
+  {% for cel in g.cels %}
+    {{ m.item(d, cel.title, link('/cel/' ~ cel.id), src(cel.image), price(cel), facts(cel), "Open cel",
+              status="GAINAX limited" if cel.gainax else "", tone="warn") }}
+  {% endfor %}
+  {{ m.end(d, coverage, link("/today"), "Open Sakuga") }}
+{% endcall %}
