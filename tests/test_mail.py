@@ -214,6 +214,9 @@ def test_cut_off_marking_is_reconciled(mailed):  # pylint: disable=redefined-out
 
 def test_each_site_says_its_own_price_and_how_it_sells():
     # a cheaper fixed price beside an auction: the auction's bid is not shown as a price to pay
-    assert mail.sells({"yen": 20000, "gbp": 100, "auction": 0}) == "¥20,000 ~£100 · fixed price"
-    assert mail.sells({"yen": 30000, "gbp": None, "auction": 1}) == "¥30,000 · auction"
-    assert mail.sells({"yen": None, "gbp": None, "auction": 1}) == "auction"
+    row = {"source": "Mercari", "url": "u", "yen": 20000, "gbp": 100, "auction": 0}
+    assert mail.place(row) == ("Mercari", "¥20,000 ~£100", "u", "fixed price")
+    row.update(source="Yahoo", gbp=None, auction=1)
+    assert mail.place(row) == ("Buyee", "¥20,000", "u", "auction")
+    row.update(yen=None)
+    assert mail.place(row)[1:] == ("", "u", "auction")

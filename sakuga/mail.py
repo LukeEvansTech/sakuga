@@ -65,8 +65,8 @@ def _view(db: DB, row) -> dict:
         yen=live["yen"] if live else None,
         gbp=live["gbp"] if live else None,
         auction=bool(live["auction"]) if live else False,
-        # each sighting still for sale, as (site, its price and how it sells, address)
-        places=[(site(r["source"]), sells(r), r["url"]) for r in listed if r["url"]],
+        # each sighting still for sale: its site, price, address and how it sells
+        places=[place(r) for r in listed if r["url"]],
     )
     return c
 
@@ -136,10 +136,10 @@ def _price(c: dict) -> str:
     return f"£{c['gbp']:,.0f}" if c["gbp"] else "No price"
 
 
-def sells(r) -> str:
-    """A sighting's price and how it sells, as its line in the email says them."""
+def place(r) -> tuple[str, str, str, str]:
+    """A sighting as the email's row: (site, price, address, how it sells); only the price is bold."""
     price = _price(r) if r["yen"] or r["gbp"] else ""
-    return " · ".join(p for p in (price, "auction" if r["auction"] else "fixed price") if p)
+    return (site(r["source"]), price, r["url"], "auction" if r["auction"] else "fixed price")
 
 
 def _facts(c: dict) -> str:
