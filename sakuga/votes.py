@@ -8,6 +8,8 @@ from fieldkit import verdict
 from .db import DB
 
 WORDS = {v: verdict.WORDS[v][0] for v in verdict.values()}  # good and bad, the library's words
+# A new cel's version starts from the clock (sweep.py), not 0: an id freed by a fold can be
+# given to another cel, and a write that read the old one must not land on the new one.
 NOT_BAD = "vote IS NOT 'bad'"  # SQL: what a list leaves out once a cel is rated bad
 # SQL: a cel folded into another (ids: from, into, from) gives it its verdict, unless it has one
 CARRY = (

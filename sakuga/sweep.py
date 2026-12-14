@@ -359,7 +359,8 @@ def ingest(
             if cel_id is None:
                 cel_id = db.run(
                     "INSERT INTO cels (franchise, kind, title_en, title_jp, notes, image, phash, gainax,"
-                    " baseline, first_seen, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    " baseline, first_seen, last_seen, vote_rev)"  # from the clock: votes.py
+                    " VALUES (?,?,?,?,?,?,?,?,?,?,?, CAST(strftime('%s','now') AS INTEGER))",
                     c["franchise"],
                     k.kind,
                     v.get("title_en", ""),

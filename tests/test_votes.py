@@ -94,6 +94,8 @@ def test_the_phone_reads_and_writes_the_vote(env):
     assert c.put("/api/v1/cels/2/vote", json={"rating": None, "seen": 1}).json()["vote"] is None
     assert c.put("/api/v1/cels/2/vote", json={"rating": "meh", "seen": 2}).status_code == 422
     assert c.put("/api/v1/cels/99/vote", json={"rating": "good", "seen": 0}).status_code == 404
+    huge = c.put(f"/api/v1/cels/{'9' * 40}/vote", json={"rating": "good", "seen": 0})
+    assert huge.status_code == 422
     c.put("/api/v1/cels/2/vote", json={"rating": "bad", "seen": 2})
     assert [x["id"] for x in c.get("/api/v1/cels").json()["items"]] == [3, 1]
     assert [x["id"] for x in c.get("/api/v1/cels?show=bad").json()["items"]] == [2]

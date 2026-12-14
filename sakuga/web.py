@@ -8,10 +8,12 @@ import datetime as dt
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable
+from typing import Annotated, Any, Callable
 from urllib.parse import parse_qsl
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Path as InPath
+from fastapi import Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import (
     HTMLResponse,
@@ -441,7 +443,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         return page(request, "cel.html", "catalogue", **d)
 
     @app.post("/cel/{cel_id}/vote")
-    async def vote(request: Request, cel_id: int):
+    async def vote(request: Request, cel_id: CelId):
         form = dict(parse_qsl((await request.body())[:4096].decode("utf-8", "replace")))
         rating = form.get("rating", "")
         if rating not in votes.WORDS:
@@ -546,6 +548,9 @@ FILTERS: dict[str, dict[str, str]] = {
     "sort": SORTS,
 }
 DEFAULTS = {"franchise": "", "source": "", "kind": "", "show": "available", "sort": "newest"}
+
+
+CelId = Annotated[int, InPath(ge=1, le=10**12)]  # a number SQLite can hold
 
 
 class VoteForm(BaseModel):
@@ -712,7 +717,7 @@ def mount_phone(  # pylint: disable=too-many-locals
         return out
 
     @app.put("/api/v1/cels/{cel_id}/vote")
-    def save_vote(cel_id: int, form: VoteForm) -> dict[str, Any]:
+    def save_vote(cel_id: CelId, form: VoteForm) -> dict[str, Any]:
         try:
             done = votes.put(db, cel_id, form.rating or "", form.seen)
         except votes.Stale as e:
