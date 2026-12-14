@@ -49,3 +49,33 @@ def put(db: DB, cel_id: int, rating: str, seen: int | None = None) -> tuple[str,
                 "UPDATE cels SET vote = ?, vote_rev = ? WHERE id = ?", (rating or None, rev, cel_id)
             )
         return was, rev
+
+
+EXAMPLES = 20  # rated cels of each kind told to the model, the latest first
+# SQL: how well the model thought a cel matched the taste (0 to 3), or NULL before any rating
+LIKED = (
+    "(SELECT MAX(json_extract(l.verdict, '$.liked')) FROM listings l"
+    " WHERE l.cel_id = c.id AND json_valid(l.verdict))"
+)
+
+
+def taste(db: DB, template: str) -> str:
+    """``template`` ({good}, {bad}) filled with the cels rated each way, or "" when there are
+    none: what the model is told so it can say how well a new cel matches."""
+
+    def lines(rating: str) -> str:
+        rows = db.all(
+            "SELECT title_en, title_jp, kind, notes FROM cels WHERE vote = ? AND rejected = 0"
+            " ORDER BY id DESC LIMIT ?",
+            rating,
+            EXAMPLES,
+        )
+        return "\n".join(
+            f"- {(r['title_en'] or r['title_jp'])[:90]} ({r['kind']}; {(r['notes'] or '')[:120]})"
+            for r in rows
+        )
+
+    good, bad = lines("good"), lines("bad")
+    if not good and not bad:
+        return ""
+    return template.replace("{good}", good or "- none yet").replace("{bad}", bad or "- none yet")

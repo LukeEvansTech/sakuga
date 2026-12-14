@@ -42,6 +42,7 @@ SORTS = {
     "price": "Price, low first",
     "price_desc": "Price, high first",
     "ending": "Ending soonest",
+    "match": "Most like your Good",
 }
 # A cel rated bad is left out of the first two; Everything and Rated bad still show it.
 SHOWS = {
@@ -231,6 +232,8 @@ def catalogue_rows(db: DB, f: dict, limit: int = -1, offset: int = 0) -> list:
         "price": f"{price} IS NULL, {price} ASC",
         "price_desc": f"{price} DESC",
         "ending": f"{ends} IS NULL, {ends} ASC",  # no end (a fixed price) comes last
+        # your own Good first, then the model's guess; one it never scored counts as "cannot tell"
+        "match": f"(c.vote = 'good') DESC, COALESCE({votes.LIKED}, 1) DESC, c.first_seen DESC",
     }.get(f["sort"], "c.first_seen DESC")
     return db.all(
         f"SELECT c.* FROM cels c WHERE {where} ORDER BY {order}, c.id DESC LIMIT ? OFFSET ?",

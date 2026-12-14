@@ -17,6 +17,7 @@ from fieldkit import mail as fkmail
 from fieldkit import notify, verdict
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, select_autoescape
 
+from . import votes
 from .catalog import site
 from .config import Settings
 from .db import DB
@@ -77,8 +78,9 @@ def gather(db: DB, now: dt.datetime | None = None) -> dict:
     A cel GAINAX's instant alert announced is not repeated here (announced once, as in pending()).
     """
     rows = db.all(
-        "SELECT * FROM cels WHERE mailed IS NULL AND baseline = 0 AND rejected = 0"
-        " AND instant_sent IS NULL ORDER BY id DESC"
+        "SELECT * FROM cels c WHERE mailed IS NULL AND baseline = 0 AND rejected = 0"
+        f" AND instant_sent IS NULL AND {votes.NOT_BAD}"  # one already rated bad is not announced
+        f" ORDER BY COALESCE({votes.LIKED}, 1) DESC, id DESC"  # closest to his taste first
     )
     cels = [_view(db, r) for r in rows]
 

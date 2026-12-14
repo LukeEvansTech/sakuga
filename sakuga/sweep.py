@@ -19,7 +19,7 @@ from . import catalog, ebay, filters, images, mail, sources, votes
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
-from .llm import LLM
+from .llm import LLM, TASTE
 from .sources import UA, Raw, jobs, mercari_available, more_photos
 
 log = logging.getLogger(__name__)
@@ -798,6 +798,7 @@ def start(db: DB, s: Settings, trigger: str = "manual") -> bool | str:
 
 def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) -> int:
     model = llm or LLM(s.common.llm_url, s.common.llm_key, s.common.llm_model)
+    model.taste = votes.taste(db, TASTE)  # what he rated good and bad, for the model's "liked"
     run_id = 0
     try:
         run_id = runs.start(db, trigger)
@@ -917,7 +918,7 @@ def pending(db: DB) -> list:
     """Cels first seen since the last digest (the first sweep's catalogue is not news)."""
     return db.all(
         "SELECT * FROM cels WHERE digest_id IS NULL AND baseline = 0 AND instant_sent IS NULL AND rejected = 0"
-        " ORDER BY first_seen DESC"
+        f" AND {votes.NOT_BAD} ORDER BY first_seen DESC"  # one already rated bad is not announced
     )
 
 

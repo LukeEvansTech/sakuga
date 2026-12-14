@@ -63,6 +63,19 @@ CLASSIFY = CLASSIFY.replace("{franchises}", " | ".join(f'"{k}"' for k in FRANCHI
     "{franchise_names}", "; ".join(f"{k} is {f['name']}" for k, f in FRANCHISES.items())
 )
 
+# Added to CLASSIFY once the collector has rated cels: {good} and {bad} are lines of them.
+TASTE = """
+
+The collector has rated cels he was shown. Add to the JSON:
+ "liked": 0 | 1 | 2 | 3
+how well this one matches his taste, going by the photos and words against what he rated:
+3 very like those he rated good, 2 somewhat, 1 cannot tell, 0 like those he rated bad.
+This is only a ranking: never change kind or franchise because of it.
+Rated good:
+{good}
+Rated bad:
+{bad}"""
+
 SAME = """These are the main photos of two Japanese marketplace listings of anime production cels.
 Are they the same physical cel (the same artwork, perhaps photographed again, cropped or with a
 different background sheet)? Different cuts of the same scene, or the same pose on a different cel,
@@ -95,6 +108,7 @@ class LLM:
     def __init__(self, url: str, key: str, model: str):
         self.url, self.key, self.model = url, key, model
         self.usage = Usage()
+        self.taste = ""  # the TASTE block for this sweep, or "" before anything is rated
 
     @property
     def on(self) -> bool:
@@ -136,7 +150,7 @@ class LLM:
             return None
         prompt = CLASSIFY.replace("{title}", title[:400]).replace("{extra}", extra[:400])
         prompt = prompt.replace("{price}", price)
-        content: list[dict] = [{"type": "text", "text": prompt}]
+        content: list[dict] = [{"type": "text", "text": prompt + self.taste}]
         content += [_image_part(p) for p in photos if p.exists()]
         v = self._ask(content)
         if (
@@ -163,6 +177,8 @@ class LLM:
         out["characters"] = (
             [c for c in chars if isinstance(c, str)] if isinstance(chars, list) else []
         )
+        if self.taste and v.get("liked") in (0, 1, 2, 3) and v["liked"] is not True:
+            out["liked"] = v["liked"]
         return out
 
     def same(self, a: Path, b: Path) -> bool | None:
