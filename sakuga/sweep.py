@@ -884,21 +884,7 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
         log.exception("sweep %d crashed", run_id)
         runs.finish(db, run_id, status="failed", error=f"{type(e).__name__}: {e}"[:500])
         if notify_on:
-            # Only the exception's type: its message can quote a source's address or answer.
-            title, body, button = notify.compose(
-                "Problem", "the sweep crashed", [type(e).__name__], "runs"
-            )
-            sent = notify.send(
-                s.common.apprise_urls,
-                title,
-                body,
-                s.common.link("/runs"),
-                button,
-                db=db,
-                common=s.common,
-                collapse="problem",  # a second crash replaces the first on the phone
-            )
-            log.info("crash alert: %s", sent)
+            log.info("crash alert: %s", notify.crashed(db, s.common, e))  # its type, never its text
     return run_id
 
 
