@@ -934,7 +934,7 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
     once either channel delivered them."""
     email, mailed = mail.run(db, s) if notify_on else ("off", [])
     owed = pending(db)
-    cels = [c for c in owed if c["vote"] != "bad"]  # one already rated bad is not announced
+    cels = [c for c in owed if c["vote"] != "bad" or c["id"] in mailed]  # bad: not announced
     if not cels:
         log.info("digest: nothing new (email %s)", email)
         return email if email.startswith("failed") else "nothing new"
@@ -979,8 +979,8 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
     # pending() is read after the email, so every cel it newly carried is in `cels`.
     done = {
         c["id"]
-        for c in owed  # one rated bad after its email went is marked too, never pushed
-        if (c["vote"] != "bad" and push == "sent")
+        for c in owed  # one rated bad after an earlier email went is marked too, never pushed
+        if (c in cels and push == "sent")
         or c["id"] in mailed
         or c["mailed"] not in (None, "before email")
     }
