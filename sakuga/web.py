@@ -293,7 +293,7 @@ def mail_vote(db: DB):
             if not back:
                 done = votes.put(db, int(asked), rating)
             else:
-                left = fields.get("version", "")
+                left = fields.get("version", fields.get("left", ""))  # left: a page from 0.21
                 done = votes.put(
                     db, int(asked), fields.get("was", ""), int(left) if left.isdecimal() else -1
                 )
