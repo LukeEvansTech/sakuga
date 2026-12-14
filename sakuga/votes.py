@@ -3,6 +3,8 @@ write through ``put``, so there is one rule."""
 
 from __future__ import annotations
 
+import re
+
 from fieldkit import verdict
 
 from .db import DB
@@ -80,4 +82,5 @@ def taste(db: DB, template: str) -> str:
     good, bad = lines("good"), lines("bad")
     if not good and not bad:
         return ""
-    return template.replace("{good}", good or "- none yet").replace("{bad}", bad or "- none yet")
+    said = {"good": good or "- none yet", "bad": bad or "- none yet"}
+    return re.sub(r"\{(good|bad)\}", lambda m: said[m[1]], template)  # a title's braces stay text
