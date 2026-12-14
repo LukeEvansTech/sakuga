@@ -18,9 +18,7 @@
       "days_label": "0d",
       "tile_kind": null,
       "gainax_word": "GAINAX",
-      "sources": [
-        "Mandarake"
-      ],
+      "sources": ["Mandarake"],
       "first_seen_at": "2026-01-03T07:00:00Z",
       "last_seen_at": "2026-01-03T09:00:00Z",
       "picture": null,
@@ -53,10 +51,7 @@
       "days_label": "2d",
       "tile_kind": null,
       "gainax_word": null,
-      "sources": [
-        "Mercari",
-        "Yahoo"
-      ],
+      "sources": ["Mercari", "Yahoo"],
       "first_seen_at": "2026-01-01T08:00:00Z",
       "last_seen_at": "2026-01-03T09:00:00Z",
       "picture": "/img/a1b2c3d4e5f6a1b2c3d4e5f6.jpg",
