@@ -11,11 +11,11 @@ WORDS = {v: verdict.WORDS[v][0] for v in verdict.values()}  # good and bad, the 
 # A new cel's version starts from the clock (sweep.py), not 0: an id freed by a fold can be
 # given to another cel, and a write that read the old one must not land on the new one.
 NOT_BAD = "vote IS NOT 'bad'"  # SQL: what a list leaves out once a cel is rated bad
-# SQL: a cel folded into another (ids: from, into, from) gives it its verdict, unless it has one
+# SQL: a cel folded into another (ids: from, into) gives it its verdict, unless it has one
 CARRY = (
-    "UPDATE cels SET vote = (SELECT vote FROM cels WHERE id = ?), vote_rev = vote_rev + 1,"
-    " voted = datetime('now')"
-    " WHERE id = ? AND vote IS NULL AND (SELECT vote FROM cels WHERE id = ?) IS NOT NULL"
+    "UPDATE cels SET vote = (SELECT vote FROM cels WHERE id = ?1), vote_rev = vote_rev + 1,"
+    " voted = (SELECT voted FROM cels WHERE id = ?1)"
+    " WHERE id = ?2 AND vote IS NULL AND (SELECT vote FROM cels WHERE id = ?1) IS NOT NULL"
 )
 
 

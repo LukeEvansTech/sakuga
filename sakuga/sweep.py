@@ -637,7 +637,7 @@ def regroup(db: DB, llm: LLM, s: Settings, raw: Raw, cel_id: int, image: str, ph
                 " baseline = MAX(baseline, ?) WHERE id = ?",
                 (now(), cel["first_seen"], cel["baseline"], match),
             )
-            con.execute(votes.CARRY, (cel_id, match, cel_id))  # its verdict goes with it
+            con.execute(votes.CARRY, (cel_id, match))  # its verdict goes with it
             con.execute("DELETE FROM cels WHERE id = ?", (cel_id,))
     log.info("listing %s joined cel %d (its photo arrived late)", raw.id, match)
 
@@ -798,10 +798,10 @@ def start(db: DB, s: Settings, trigger: str = "manual") -> bool | str:
 
 def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) -> int:
     model = llm or LLM(s.common.llm_url, s.common.llm_key, s.common.llm_model)
-    model.taste = votes.taste(db, TASTE)  # what he rated good and bad, for the model's "liked"
     run_id = 0
     try:
         run_id = runs.start(db, trigger)
+        model.taste = votes.taste(db, TASTE)  # what he rated good and bad, for the model's "liked"
         raws, failed, partial, checked = collect(s, db, run_id, to_check(db))
         row = db.one(
             "SELECT COUNT(*) n FROM run_sources WHERE run_id = ? AND count IS NOT NULL", run_id
