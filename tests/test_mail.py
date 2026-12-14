@@ -97,8 +97,13 @@ def test_email_alone_delivers_the_digest(mailed, monkeypatch):
     assert "https://sakuga.example.invalid/cel/2" in html
     assert "cid:" in html  # the photo is attached, not linked
     # each sighting still for sale is a line with its own button
-    assert html.count('href="https://example.invalid/x"') == 2 and ">Open at Buyee</a>" in html
-    assert html.count('href="https://example.invalid/m"') == 1 and ">Open at Mercari</a>" in html
+    assert (
+        html.count('href="https://example.invalid/x"') == 2 and 'aria-label="Open at Buyee"' in html
+    )
+    assert (
+        html.count('href="https://example.invalid/m"') == 1
+        and 'aria-label="Open at Mercari"' in html
+    )
     inline = [p for p in msg.walk() if p.get_content_type() == "image/jpeg"]
     # the app's icon and the photo's thumbnail
     assert len(inline) == 2 and all(len(p.get_content()) < 20_000 for p in inline)
