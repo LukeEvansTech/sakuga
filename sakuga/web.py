@@ -21,6 +21,7 @@ from fieldkit import images as fkimages
 from fieldkit import metrics, pages, runs, scheduler
 
 from . import mail, sweep
+from .catalog import site
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
@@ -59,11 +60,6 @@ NO_PHOTOS = "No photo."  # a cel's page with no photos
 GAINAX = "GAINAX"  # on a tile
 GAINAX_KIND = "GAINAX limited reproduction"  # after the kind on a cel's page
 NO_PRICE = "No price"  # a tile with no price
-
-
-def site(source: str) -> str:
-    """Where a sighting's link opens: Yahoo's listings open on Buyee."""
-    return "Buyee" if source == "Yahoo" else source
 
 
 def details(x) -> str:

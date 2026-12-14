@@ -17,6 +17,7 @@ from fieldkit import mail as fkmail
 from fieldkit import notify
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, select_autoescape
 
+from .catalog import site
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
@@ -48,14 +49,12 @@ def _view(db: DB, row) -> dict:
         " ORDER BY active DESC, yen IS NULL, yen LIMIT 1",
         row["id"],
     )
-    sources = [
-        r["source"]
-        for r in db.all(
-            "SELECT DISTINCT source FROM listings WHERE cel_id = ? AND ok = 1 AND active = 1"
-            " ORDER BY source",
-            row["id"],
-        )
-    ]
+    listed = db.all(
+        "SELECT source, url FROM listings WHERE cel_id = ? AND ok = 1 AND active = 1"
+        " ORDER BY source, yen IS NULL, yen",
+        row["id"],
+    )
+    sources = list(dict.fromkeys(r["source"] for r in listed))
     c = dict(row)
     src = live["source"] if live else ""
     c.update(
@@ -66,6 +65,8 @@ def _view(db: DB, row) -> dict:
         gbp=live["gbp"] if live else None,
         auction=bool(live["auction"]) if live else False,
         sources=sources,
+        # the cel page's own action, one per sighting still for sale
+        opens=[(f"Open on {site(r['source'])}", r["url"]) for r in listed if r["url"]],
     )
     return c
 

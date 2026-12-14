@@ -155,3 +155,8 @@ def ended(info: str | None, earliest: str | None) -> bool:
         return False
     latest = dt.datetime.strptime(earliest, TS) + dt.timedelta(seconds=UNIT[m[2]] + 3600)
     return latest < dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+
+
+def site(source: str) -> str:
+    """Where a sighting's link opens: Yahoo's listings open on Buyee."""
+    return "Buyee" if source == "Yahoo" else source
