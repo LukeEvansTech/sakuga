@@ -13,7 +13,8 @@ WORDS = {v: verdict.WORDS[v][0] for v in verdict.values()}  # good and bad, the 
 NOT_BAD = "vote IS NOT 'bad'"  # SQL: what a list leaves out once a cel is rated bad
 # SQL: a cel folded into another (ids: from, into, from) gives it its verdict, unless it has one
 CARRY = (
-    "UPDATE cels SET vote = (SELECT vote FROM cels WHERE id = ?), vote_rev = vote_rev + 1"
+    "UPDATE cels SET vote = (SELECT vote FROM cels WHERE id = ?), vote_rev = vote_rev + 1,"
+    " voted = datetime('now')"
     " WHERE id = ? AND vote IS NULL AND (SELECT vote FROM cels WHERE id = ?) IS NOT NULL"
 )
 

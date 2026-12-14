@@ -107,7 +107,9 @@ def gather(db: DB, now: dt.datetime | None = None) -> dict:
     by: dict[str, int] = {}
     for c in cels:
         by[c["label"]] = by.get(c["label"], 0) + 1
-    avail = db.one("SELECT COUNT(*) n FROM cels WHERE available = 1 AND rejected = 0")
+    avail = db.one(
+        f"SELECT COUNT(*) n FROM cels WHERE available = 1 AND rejected = 0 AND {votes.NOT_BAD}"
+    )
     return {
         "now": now or dt.datetime.now(),
         "cels": cels,
