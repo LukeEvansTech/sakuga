@@ -225,7 +225,9 @@ def test_late_photo_folds_duplicate_into_known_cel(env):
     # cel 1 (baseline) is known by a listing photo only; cel 2's photo arrives late and matches it
     db.run("UPDATE listings SET phash = ? WHERE id = 'yahoo:a1'", h)
     raw2 = Raw("yahoo:a2", "Yahoo", "セル画", "https://example.invalid/x")
+    db.run("UPDATE cels SET vote = 'bad' WHERE id = 2")
     sweep.regroup(db, llm, s, raw2, 2, "b.jpg", h)
+    assert db.one("SELECT vote FROM cels WHERE id = 1")["vote"] == "bad"  # the verdict went with it
     assert db.one("SELECT cel_id FROM listings WHERE id = 'yahoo:a2'")["cel_id"] == 1
     assert db.one("SELECT id FROM cels WHERE id = 2") is None
     assert db.one("SELECT baseline FROM cels WHERE id = 1")["baseline"] == 1

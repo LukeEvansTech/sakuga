@@ -15,7 +15,7 @@ from pathlib import Path
 
 from fieldkit import notify, runs
 
-from . import catalog, ebay, filters, images, mail, sources
+from . import catalog, ebay, filters, images, mail, sources, votes
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
@@ -636,6 +636,7 @@ def regroup(db: DB, llm: LLM, s: Settings, raw: Raw, cel_id: int, image: str, ph
                 " baseline = MAX(baseline, ?) WHERE id = ?",
                 (now(), cel["first_seen"], cel["baseline"], match),
             )
+            con.execute(votes.CARRY, (cel_id, match, cel_id))  # its verdict goes with it
             con.execute("DELETE FROM cels WHERE id = ?", (cel_id,))
     log.info("listing %s joined cel %d (its photo arrived late)", raw.id, match)
 

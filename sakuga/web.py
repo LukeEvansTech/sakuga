@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import threading
 import time
@@ -445,9 +446,10 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         rating = form.get("rating", "")
         if rating not in votes.WORDS:
             raise HTTPException(400, "rating must be good or bad")
-        # pressed again, the button lets go
-        if (await run_in_threadpool(votes.put, db, cel_id, rating) or ("",))[0] == rating:
-            await run_in_threadpool(votes.put, db, cel_id, "")
+        was, rev = await run_in_threadpool(votes.put, db, cel_id, rating) or ("", 0)
+        if was == rating:  # pressed again, the button lets go, unless it changed meanwhile
+            with contextlib.suppress(votes.Stale):
+                await run_in_threadpool(votes.put, db, cel_id, "", rev)
         back = form.get("return", "")
         listed = back in ("/today", "/catalogue") or back.startswith("/catalogue?")
         target = f"{back}#c{cel_id}" if listed else f"/cel/{cel_id}"
