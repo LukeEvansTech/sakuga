@@ -33,7 +33,13 @@ def test_a_cel_rated_bad_leaves_the_lists(env):
     s, db = env
     c = TestClient(create_app(s, db))
     assert 'id="c2"' in c.get("/today").text and 'id="c2"' in c.get("/catalogue").text
-    r = c.post("/cel/2/vote", data={"rating": "bad", "return": "/today"}, follow_redirects=False)
+    c.post("/cel/2/vote", data={"rating": "bad", "seen": "7"})  # a page drawn before a change
+    assert vote(db, 2) == (None, 0)
+    r = c.post(
+        "/cel/2/vote",
+        data={"rating": "bad", "return": "/today", "seen": "0"},
+        follow_redirects=False,
+    )
     assert r.status_code == 303 and r.headers["location"] == "/today#c2"
     assert vote(db, 2)[0] == "bad"
     assert 'id="c2"' not in c.get("/today").text
@@ -42,12 +48,14 @@ def test_a_cel_rated_bad_leaves_the_lists(env):
     assert 'id="c2"' in c.get("/catalogue?show=all").text
     assert 'aria-pressed="true"' in c.get("/cel/2").text
     # pressed again, it lets go; a return to anywhere else goes to the cel's page
-    r = c.post("/cel/2/vote", data={"rating": "bad", "return": "//x"}, follow_redirects=False)
+    r = c.post(
+        "/cel/2/vote", data={"rating": "bad", "return": "//x", "seen": "1"}, follow_redirects=False
+    )
     assert r.headers["location"] == "/cel/2" and vote(db, 2)[0] is None
-    c.post("/cel/3/vote", data={"rating": "good"})
+    c.post("/cel/3/vote", data={"rating": "good", "seen": "0"})
     page = c.get("/catalogue?show=good").text
     assert 'id="c3"' in page and 'id="c2"' not in page
-    assert c.post("/cel/2/vote", data={"rating": "maybe"}).status_code == 400
+    assert c.post("/cel/2/vote", data={"rating": "maybe", "seen": "2"}).status_code == 400
 
 
 # pylint: disable-next=redefined-outer-name

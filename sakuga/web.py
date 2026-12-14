@@ -448,9 +448,11 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         rating = form.get("rating", "")
         if rating not in votes.WORDS:
             raise HTTPException(400, "rating must be good or bad")
-        was, rev = await run_in_threadpool(votes.put, db, cel_id, rating) or ("", 0)
-        if was == rating:  # pressed again, the button lets go, unless it changed meanwhile
-            with contextlib.suppress(votes.Stale):
+        # the version the page was drawn with: a press from a page gone stale changes nothing
+        seen = int(form["seen"]) if form.get("seen", "").isdecimal() else -1
+        with contextlib.suppress(votes.Stale):
+            was, rev = await run_in_threadpool(votes.put, db, cel_id, rating, seen) or ("", 0)
+            if was == rating:  # pressed again, the button lets go
                 await run_in_threadpool(votes.put, db, cel_id, "", rev)
         back = form.get("return", "")
         listed = back in ("/today", "/catalogue") or back.startswith("/catalogue?")

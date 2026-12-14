@@ -19,7 +19,7 @@
       {% set d = tile_days(c, new or new_if_for_sale) %}
       <span>{% if d %}<span class="muted num">{{ d }}</span>{% else %}{{ fkp.badge(st.word, st.tone) }}{% endif %}</span>
     </a>
-    {{ fkp.rating("/cel/" ~ c.id ~ "/vote", c.vote or "", thumbs=false, fields={"return": back}) }}
+    {{ fkp.rating("/cel/" ~ c.id ~ "/vote", c.vote or "", thumbs=false, fields={"return": back, "seen": c.vote_rev}) }}
   </li>
   {% endfor %}
 </ul>
