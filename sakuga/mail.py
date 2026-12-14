@@ -52,11 +52,10 @@ def _view(db: DB, row) -> dict:
         row["id"],
     )
     listed = db.all(
-        "SELECT source, url FROM listings WHERE cel_id = ? AND ok = 1 AND active = 1"
+        "SELECT source, url, yen, gbp FROM listings WHERE cel_id = ? AND ok = 1 AND active = 1"
         " ORDER BY source, yen IS NULL, yen",
         row["id"],
     )
-    sources = list(dict.fromkeys(r["source"] for r in listed))
     c = dict(row)
     src = live["source"] if live else ""
     c.update(
@@ -66,9 +65,12 @@ def _view(db: DB, row) -> dict:
         yen=live["yen"] if live else None,
         gbp=live["gbp"] if live else None,
         auction=bool(live["auction"]) if live else False,
-        sources=sources,
-        # the cel page's own action, one per sighting still for sale
-        opens=[(f"Open on {site(r['source'])}", r["url"]) for r in listed if r["url"]],
+        # each sighting still for sale, as (site, its price, address): a line and a button each
+        places=[
+            (site(r["source"]), _price(r) if r["yen"] or r["gbp"] else "", r["url"])
+            for r in listed
+            if r["url"]
+        ],
     )
     return c
 
@@ -139,9 +141,10 @@ def _price(c: dict) -> str:
 
 
 def _facts(c: dict) -> str:
-    """One line under the price: code, show, kind, how it sells, where, and the LLM's note."""
+    """One line under the title: code, show, kind, how it sells and the LLM's note (where it is
+    for sale is a line of its own per site)."""
     parts = [c["code"], c["label"], c["kind"] if c["kind"] != "cel" else ""]
-    parts += ["auction" if c["auction"] else "fixed price", ", ".join(c["sources"]), c["notes"]]
+    parts += ["auction" if c["auction"] else "fixed price", c["notes"]]
     return " · ".join(p for p in parts if p)
 
 
