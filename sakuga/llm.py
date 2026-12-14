@@ -177,7 +177,7 @@ class LLM:
         out["characters"] = (
             [c for c in chars if isinstance(c, str)] if isinstance(chars, list) else []
         )
-        if self.taste and v.get("liked") in (0, 1, 2, 3) and v["liked"] is not True:
+        if self.taste and v.get("liked") in (0, 1, 2, 3) and not isinstance(v["liked"], bool):
             out["liked"] = v["liked"]
         return out
 

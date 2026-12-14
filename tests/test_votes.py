@@ -122,8 +122,9 @@ def test_the_model_is_told_the_votes_and_its_guess_ranks(env, monkeypatch):
         m, "_ask", lambda content: asked.append(content) or {"kind": "cel", "liked": 3}
     )
     assert m.classify("t", "", "", [])["liked"] == 3 and told in asked[0][0]["text"]
-    monkeypatch.setattr(m, "_ask", lambda content: {"kind": "cel", "liked": "very"})
-    assert "liked" not in m.classify("t", "", "", [])
+    for wrong in ("very", False, 7):
+        monkeypatch.setattr(m, "_ask", lambda content, w=wrong: {"kind": "cel", "liked": w})
+        assert "liked" not in m.classify("t", "", "", [])
     # the guess orders the catalogue's match sort, under his own Good, and never hides a cel
     votes.put(db, 2, "")
     db.run("""UPDATE listings SET verdict = '{"liked": 0}' WHERE cel_id = 3""")
@@ -132,9 +133,14 @@ def test_the_model_is_told_the_votes_and_its_guess_ranks(env, monkeypatch):
     assert [x["id"] for x in c.get("/api/v1/cels?sort=match").json()["items"]] == [1, 2, 3]
 
 
-def test_a_cel_rated_bad_before_its_digest_is_not_announced(env):
-    _, db = env
-    assert [c["id"] for c in sweep.pending(db)] == [3, 2]
+def test_a_cel_rated_bad_before_its_digest_is_not_announced(env, monkeypatch):
+    s, db = env
     votes.put(db, 3, "bad")
-    assert [c["id"] for c in sweep.pending(db)] == [2]
     assert [c["id"] for c in mail.gather(db)["cels"]] == [2]
+    votes.put(db, 2, "bad")
+    db.run("UPDATE cels SET gainax = 1 WHERE id = 2")
+    sent = []
+    monkeypatch.setattr(sweep.notify, "send", lambda *a, **k: sent.append(a) or "sent")
+    sweep._instant(db, s)  # pylint: disable=protected-access
+    assert sweep.digest(db, s) == "nothing new" and not sent
+    assert len(sweep.pending(db)) == 2  # still owed, should the vote be taken back

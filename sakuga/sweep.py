@@ -745,7 +745,7 @@ def _instant(db: DB, s: Settings) -> list[str]:
     out = []
     for cel in db.all(
         "SELECT * FROM cels WHERE gainax = 1 AND baseline = 0 AND instant_sent IS NULL AND rejected = 0"
-        " AND digest_id IS NULL AND mailed IS NULL"  # the email may have carried it already
+        f" AND digest_id IS NULL AND mailed IS NULL AND {votes.NOT_BAD}"  # mailed: already carried
     ):
         cel_id = cel["id"]
         lst = db.one(
@@ -918,7 +918,7 @@ def pending(db: DB) -> list:
     """Cels first seen since the last digest (the first sweep's catalogue is not news)."""
     return db.all(
         "SELECT * FROM cels WHERE digest_id IS NULL AND baseline = 0 AND instant_sent IS NULL AND rejected = 0"
-        f" AND {votes.NOT_BAD} ORDER BY first_seen DESC"  # one already rated bad is not announced
+        " ORDER BY first_seen DESC"
     )
 
 
@@ -933,7 +933,8 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
     new, no message), and the daily email, which goes every day. The cels are marked as digested
     once either channel delivered them."""
     email, mailed = mail.run(db, s) if notify_on else ("off", [])
-    cels = pending(db)
+    # one already rated bad is not announced, unless the email went out before the vote
+    cels = [c for c in pending(db) if c["vote"] != "bad" or c["mailed"]]
     if not cels:
         log.info("digest: nothing new (email %s)", email)
         return email if email.startswith("failed") else "nothing new"
