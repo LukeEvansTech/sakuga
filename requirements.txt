@@ -37,7 +37,7 @@ fastapi==0.168.0
     # via
     #   -r requirements.in
     #   fieldkit
-fieldkit @ git+https://github.com/LukeEvansTech/fieldkit@d1c83f23dcc141aff7fa4f635e72e11bbe4f97d8
+fieldkit @ git+https://github.com/LukeEvansTech/fieldkit@e1f766c172c8e28223dfe25a9e3f01a5bd977dac
     # via -r requirements.in
 greenlet==3.5.6
     # via playwright

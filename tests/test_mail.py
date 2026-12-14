@@ -96,9 +96,14 @@ def test_email_alone_delivers_the_digest(mailed, monkeypatch):
     assert "Rei Ayanami 1" not in html  # the first sweep's catalogue is not news
     assert "https://sakuga.example.invalid/cel/2" in html
     assert "cid:" in html  # the photo is attached, not linked
-    # each cel carries its page's own action: a link to every sighting still for sale
-    assert html.count('href="https://example.invalid/x"') == 2 and ">Open on Buyee</a>" in html
-    assert html.count('href="https://example.invalid/m"') == 1 and ">Open on Mercari</a>" in html
+    # each sighting still for sale is a line with its own button
+    assert (
+        html.count('href="https://example.invalid/x"') == 2 and 'aria-label="Open at Buyee"' in html
+    )
+    assert (
+        html.count('href="https://example.invalid/m"') == 1
+        and 'aria-label="Open at Mercari"' in html
+    )
     inline = [p for p in msg.walk() if p.get_content_type() == "image/jpeg"]
     # the app's icon and the photo's thumbnail
     assert len(inline) == 2 and all(len(p.get_content()) < 20_000 for p in inline)
@@ -205,3 +210,10 @@ def test_cut_off_marking_is_reconciled(mailed):  # pylint: disable=redefined-out
     assert sweep.digest(db, s) == "sent"  # the email carries cel 3 only
     assert sweep.pending(db) == []
     assert db.one("SELECT cels FROM digests")["cels"] == 2
+
+
+def test_each_site_says_its_own_price_and_how_it_sells():
+    # a cheaper fixed price beside an auction: the auction's bid is not shown as a price to pay
+    assert mail.sells({"yen": 20000, "gbp": 100, "auction": 0}) == "¥20,000 ~£100 · fixed price"
+    assert mail.sells({"yen": 30000, "gbp": None, "auction": 1}) == "¥30,000 · auction"
+    assert mail.sells({"yen": None, "gbp": None, "auction": 1}) == "auction"
