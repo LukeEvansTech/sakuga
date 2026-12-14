@@ -293,7 +293,7 @@ def mail_vote(db: DB):
             if not back:
                 done = votes.put(db, int(asked), rating)
             else:
-                left = fields.get("left", "")
+                left = fields.get("version", "")
                 done = votes.put(
                     db, int(asked), fields.get("was", ""), int(left) if left.isdecimal() else -1
                 )
@@ -307,7 +307,7 @@ def mail_vote(db: DB):
                 f"Rated {word}",
                 f"{name} is rated {word}.",
                 there,
-                {"was": done[0], "left": done[1]},
+                {"was": done[0], "version": str(done[1])},
             )
         if fields.get("was"):
             return "Rating put back", f"{name} is rated {fields['was']} again.", there
