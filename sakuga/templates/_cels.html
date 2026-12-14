@@ -6,12 +6,12 @@
 {# new: every cel is new to the catalogue; new_if_for_sale: the cels are a digest, new unless gone #}
 {# back: the list's own address, where a vote returns to #}
 {% macro grid(cels, label, new=false, new_if_for_sale=false, back="") -%}
-<ul class="grid" aria-label="{{ label }}">
+<ul class="grid grid-big" aria-label="{{ label }}">
   {% for c in cels %}
   <li class="cell{{ ' is-closed' if not c.available }}" id="c{{ c.id }}">
     <a class="cell-link" href="/cel/{{ c.id }}">
       <span class="cell-head"><span class="num nowrap">{{ c.code }}</span><span>{{ c.sources | join(', ') or '–' }}</span></span>
-      <span class="ph tall">{% if c.image %}<img src="/img/{{ c.image }}" alt="" loading="lazy" decoding="async">{% else %}<span class="no-ph">{{ no_photo }}</span>{% endif %}</span>
+      <span class="ph wide">{% if c.image %}<img src="/img/{{ c.image }}" alt="" loading="lazy" decoding="async">{% else %}<span class="no-ph">{{ no_photo }}</span>{% endif %}</span>
       <span class="t">{{ c.title }}</span>
       <span class="muted">{{ c.label }}{% if c.tile_kind %} · {{ c.tile_kind }}{% endif %}{% if c.gainax_word %} · {{ c.gainax_word }}{% endif %}</span>
       <span>{{ price(c) }}</span>

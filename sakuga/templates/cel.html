@@ -14,7 +14,7 @@
   {% if photos %}
   <div class="pad"><ul class="grid grid-big">
     {% for p in photos %}
-    <li class="cell"><span class="ph tall">{{ fkp.picture("/img/" ~ p, "Photo " ~ loop.index ~ " of " ~ c.title, full="/img/" ~ full(p), id=loop.index, cls="") }}</span></li>
+    <li class="cell"><span class="ph wide">{{ fkp.picture("/img/" ~ p, "Photo " ~ loop.index ~ " of " ~ c.title, full="/img/" ~ full(p), id=loop.index, cls="") }}</span></li>
     {% endfor %}
   </ul></div>
   {% else %}{{ fkp.empty(text=no_photos) }}{% endif %}

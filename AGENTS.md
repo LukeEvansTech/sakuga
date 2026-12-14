@@ -32,7 +32,27 @@ how to run it; this file holds what the code does not say.
 - **A verdict has one write.** Good or Bad on a cel goes through `votes.put` from the page, the email's signed
   link and the phone, with a version (`vote_rev`) for the phone's stale check and the email's Undo. A cel rated
   bad leaves Today and the catalogue's For sale and No longer for sale; it is never deleted.
+- **Taste ranks, it never hides.** Once cels are rated, the model is told the latest of each (`votes.taste`) and adds
+  `liked` 0 to 3 to a new listing's verdict. It orders the email and the catalogue's match sort only: `catalog.keep`
+  does not read it. A cel rated bad before its digest is left out of the email and the push.
 - **A refused source may be worked around** (owner's decision, 2026-12-13): a browser's handshake or User-Agent, a rendered browser, proxy rotation and captcha solving are all allowed for a source that refuses a plain fetch. Use the lightest one that works. As built, a blocked load is retried as is.
+
+## Tell fieldkit what you build
+
+When a change adds or alters something that does not come from fieldkit (a page part, a mail
+part, a helper, an API shape, an alert, how a scheduled run behaves; on the phone a view, a
+modifier or a setting), open an issue before you merge:
+
+- server or web or mail: `gh issue create -R LukeEvansTech/fieldkit --label from-app`
+- phone: `gh issue create -R LukeEvansTech/fieldkit-ios --label from-app`
+
+Title: `<app>: <what it is>`. Body: what it does, the pull request, and which other apps could
+use it. Do not wait for an answer; merge as usual.
+
+fieldkit is a public repository: no personal data, prices, customer names or cluster internals
+in the issue.
+
+Not needed for wording, prompts, sources, version pins, or a fix inside logic only this app has.
 
 ## Different from fieldkit's APP.md, on purpose
 

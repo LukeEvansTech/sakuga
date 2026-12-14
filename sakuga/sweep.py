@@ -19,7 +19,7 @@ from . import catalog, ebay, filters, images, mail, sources, votes
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
-from .llm import LLM
+from .llm import LLM, TASTE
 from .sources import UA, Raw, jobs, mercari_available, more_photos
 
 log = logging.getLogger(__name__)
@@ -637,7 +637,7 @@ def regroup(db: DB, llm: LLM, s: Settings, raw: Raw, cel_id: int, image: str, ph
                 " baseline = MAX(baseline, ?) WHERE id = ?",
                 (now(), cel["first_seen"], cel["baseline"], match),
             )
-            con.execute(votes.CARRY, (cel_id, match, cel_id))  # its verdict goes with it
+            con.execute(votes.CARRY, (cel_id, match))  # its verdict goes with it
             con.execute("DELETE FROM cels WHERE id = ?", (cel_id,))
     log.info("listing %s joined cel %d (its photo arrived late)", raw.id, match)
 
@@ -745,7 +745,7 @@ def _instant(db: DB, s: Settings) -> list[str]:
     out = []
     for cel in db.all(
         "SELECT * FROM cels WHERE gainax = 1 AND baseline = 0 AND instant_sent IS NULL AND rejected = 0"
-        " AND digest_id IS NULL AND mailed IS NULL"  # the email may have carried it already
+        f" AND digest_id IS NULL AND mailed IS NULL AND {votes.NOT_BAD}"  # mailed: already carried
     ):
         cel_id = cel["id"]
         lst = db.one(
@@ -801,6 +801,7 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
     run_id = 0
     try:
         run_id = runs.start(db, trigger)
+        model.taste = votes.taste(db, TASTE)  # what he rated good and bad, for the model's "liked"
         raws, failed, partial, checked = collect(s, db, run_id, to_check(db))
         row = db.one(
             "SELECT COUNT(*) n FROM run_sources WHERE run_id = ? AND count IS NOT NULL", run_id
@@ -932,7 +933,8 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
     new, no message), and the daily email, which goes every day. The cels are marked as digested
     once either channel delivered them."""
     email, mailed = mail.run(db, s) if notify_on else ("off", [])
-    cels = pending(db)
+    owed = pending(db)
+    cels = [c for c in owed if c["vote"] != "bad" or c["id"] in mailed]  # bad: not announced
     if not cels:
         log.info("digest: nothing new (email %s)", email)
         return email if email.startswith("failed") else "nothing new"
@@ -977,8 +979,10 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
     # pending() is read after the email, so every cel it newly carried is in `cels`.
     done = {
         c["id"]
-        for c in cels
-        if push == "sent" or c["id"] in mailed or (c["mailed"] and c["mailed"] != "before email")
+        for c in owed  # one rated bad after an earlier email went is marked too, never pushed
+        if (c in cels and push == "sent")
+        or c["id"] in mailed
+        or c["mailed"] not in (None, "before email")
     }
     if done:
         did = db.run(
