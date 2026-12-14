@@ -14,7 +14,7 @@ from pathlib import Path
 
 from fieldkit import design
 from fieldkit import mail as fkmail
-from fieldkit import notify
+from fieldkit import notify, verdict
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, select_autoescape
 
 from .catalog import site
@@ -29,6 +29,7 @@ LAST_HTML = "mail_last_html"  # kv: the last sent email, with web photo links
 LAST_RESULT = "mail_last_result"
 MAX_PHOTOS = 60  # thumbnails per email; later cels are listed without one
 THUMB = 240  # px, longest side
+VOTE = "/mail/vote"  # where a Good or Bad pressed in the email is recorded
 CODES = {
     "Yahoo": "Y",
     "Mercari": "M",
@@ -202,6 +203,8 @@ def run(db: DB, s: Settings) -> tuple[str, list[int]]:
     from zoneinfo import ZoneInfo  # pylint: disable=import-outside-toplevel
 
     g = gather(db, dt.datetime.now(ZoneInfo(s.common.timezone)))
+    for cel in g["cels"]:  # Good and Bad, each a link signed by the app
+        cel["rate"] = verdict.mail(db, s.common, VOTE, cel=cel["id"])
     res = send(s, g)
     notify.keep(db, subject(g), "", res, link=s.common.link("/digest/last"))  # in the history
     if res == "sent":

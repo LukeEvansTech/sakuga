@@ -86,5 +86,6 @@ warning is logged at start. A write (`POST`) that a browser says came from anoth
 with 403; one with no browser headers (the phone app, a script) is accepted.
 
 The same views as JSON for a phone app, under `/api/v1`: `status`, `runs?page=`, `today`,
-`filters`, `cels?franchise=&source=&kind=&show=&sort=&page=`, `cels/<id>`, and `POST sweep`.
+`filters`, `cels?franchise=&source=&kind=&show=&sort=&page=`, `cels/<id>`, `PUT cels/<id>/vote` (`{"rating": "good" | "bad" | null, "seen": <vote_version>}`;
+409 with `current` when the vote changed since it was read) and `POST sweep`.
 `tests/fixtures/phone/` holds an exact answer for each.

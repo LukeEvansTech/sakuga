@@ -29,7 +29,9 @@
         "gbp": 40.0,
         "text": "£40",
         "gbp_text": null
-      }
+      },
+      "vote": null,
+      "vote_version": 0
     }
   ],
   "page": 1,

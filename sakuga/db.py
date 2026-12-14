@@ -93,6 +93,8 @@ def migrate(c: sqlite3.Connection) -> None:
     add_column(c, "listings", "checked", "TEXT")
     # hidden by a later LLM verdict; kept for its id and history
     add_column(c, "cels", "rejected", "INTEGER NOT NULL DEFAULT 0")
+    add_column(c, "cels", "vote", "TEXT")  # the owner's verdict: good, bad or none
+    add_column(c, "cels", "vote_rev", "INTEGER NOT NULL DEFAULT 0")  # counts its changes
     if "mailed" not in cels:  # when the daily email carried it
         # One transaction: the column must never exist without its backfill, or the
         # first email would announce what Pushover already did.

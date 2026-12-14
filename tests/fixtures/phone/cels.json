@@ -18,7 +18,9 @@
       "days_label": "0d",
       "tile_kind": null,
       "gainax_word": "GAINAX",
-      "sources": ["Mandarake"],
+      "sources": [
+        "Mandarake"
+      ],
       "first_seen_at": "2026-01-03T07:00:00Z",
       "last_seen_at": "2026-01-03T09:00:00Z",
       "picture": null,
@@ -29,13 +31,15 @@
         "gbp": null,
         "text": "¥30,000",
         "gbp_text": "£150"
-      }
+      },
+      "vote": null,
+      "vote_version": 0
     },
     {
       "id": 1,
       "code": "Y-0001",
       "title": "Example pilot in a hangar",
-      "title_jp": "セル画\u3000例",
+      "title_jp": "セル画　例",
       "franchise": "eva",
       "franchise_label": "Eva",
       "kind": "cel",
@@ -49,7 +53,10 @@
       "days_label": "2d",
       "tile_kind": null,
       "gainax_word": null,
-      "sources": ["Mercari", "Yahoo"],
+      "sources": [
+        "Mercari",
+        "Yahoo"
+      ],
       "first_seen_at": "2026-01-01T08:00:00Z",
       "last_seen_at": "2026-01-03T09:00:00Z",
       "picture": "/img/a1b2c3d4e5f6a1b2c3d4e5f6.jpg",
@@ -60,7 +67,9 @@
         "gbp": null,
         "text": "¥120,000",
         "gbp_text": "£600"
-      }
+      },
+      "vote": null,
+      "vote_version": 0
     }
   ],
   "page": 1,

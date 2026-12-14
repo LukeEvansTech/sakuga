@@ -92,6 +92,14 @@
       "label": "No longer for sale"
     },
     {
+      "value": "good",
+      "label": "Rated good"
+    },
+    {
+      "value": "bad",
+      "label": "Rated bad"
+    },
+    {
       "value": "all",
       "label": "Everything"
     }
