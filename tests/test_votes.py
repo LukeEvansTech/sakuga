@@ -86,7 +86,7 @@ def test_a_vote_pressed_in_the_email_is_recorded_once_and_undone(mailed):  # noq
     form = dict(re.findall(r'name="(\w+)" value="([^"]*)"', done)) | {"undo": "1"}
     votes.put(db, 3, "")
     assert "Left as it is" in c.post("/mail/vote", data=form).text and vote(db, 3)[0] is None
-    db.run("UPDATE cels SET vote = 'good', vote_rev = ? WHERE id = 3", int(form["left"]))
+    db.run("UPDATE cels SET vote = 'good', vote_rev = ? WHERE id = 3", int(form["version"]))
     assert "Rating put back" in c.post("/mail/vote", data=form).text and vote(db, 3)[0] == "bad"
 
 

@@ -3,8 +3,6 @@ write through ``put``, so there is one rule."""
 
 from __future__ import annotations
 
-import re
-
 from fieldkit import verdict
 
 from .db import DB
@@ -21,38 +19,13 @@ CARRY = (
 )
 
 
-class Stale(Exception):
-    """The verdict changed since the caller read it; ``current`` is its version now."""
-
-    def __init__(self, current: int):
-        super().__init__("stale")
-        self.current = current
+Stale = verdict.Stale  # the verdict changed since the caller read it; .current is its version
 
 
 def put(db: DB, cel_id: int, rating: str, seen: int | None = None) -> tuple[str, int] | None:
-    """Set a cel's verdict ("" for none): (what it replaced, the version it left), or None for
-    no such cel. Setting what is already there changes nothing, version included. ``Stale``
-    when ``seen`` is given and is no longer the version, checked and written in one transaction.
-    """
-    if rating not in ("", *WORDS):
-        raise ValueError("rating must be good, bad or empty")
-    with db.tx() as c:
-        c.execute("BEGIN IMMEDIATE")
-        row = c.execute(
-            "SELECT vote, vote_rev FROM cels WHERE id = ? AND rejected = 0", (cel_id,)
-        ).fetchone()
-        if not row:
-            return None
-        was, rev = row["vote"] or "", int(row["vote_rev"])
-        if seen is not None and seen != rev:
-            raise Stale(rev)
-        if was != rating:
-            rev += 1
-            c.execute(
-                "UPDATE cels SET vote = ?, vote_rev = ?, voted = datetime('now') WHERE id = ?",
-                (rating or None, rev, cel_id),
-            )
-        return was, rev
+    """Set a cel's verdict ("" for none) through the library's one write: (what it replaced, the
+    version it left), None for no such cel, ``Stale`` when ``seen`` is no longer the version."""
+    return verdict.put(db, "cels", cel_id, rating, seen, where="rejected = 0")
 
 
 EXAMPLES = 20  # rated cels of each kind told to the model, the latest first
@@ -72,16 +45,12 @@ def taste(db: DB, template: str) -> str:
         " AND rejected = 0 ORDER BY voted DESC, id DESC"
     )
 
-    def lines(rating: str) -> str:
-        return "\n".join(
+    def lines(rating: str) -> list[str]:
+        return [
             # the model's own English title and note, one line each, never the seller's title
             f"- {' '.join((r['title_en'] or 'untitled').split())[:90]}"
             f" ({r['kind']}; {' '.join((r['notes'] or '').split())[:120]})"
             for r in [r for r in rated if r["vote"] == rating][:EXAMPLES]
-        )
+        ]
 
-    good, bad = lines("good"), lines("bad")
-    if not good and not bad:
-        return ""
-    said = {"good": good or "- none yet", "bad": bad or "- none yet"}
-    return re.sub(r"\{(good|bad)\}", lambda m: said[m[1]], template)  # a title's braces stay text
+    return verdict.told(template, lines("good"), lines("bad"))
