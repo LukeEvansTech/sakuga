@@ -205,3 +205,10 @@ def test_cut_off_marking_is_reconciled(mailed):  # pylint: disable=redefined-out
     assert sweep.digest(db, s) == "sent"  # the email carries cel 3 only
     assert sweep.pending(db) == []
     assert db.one("SELECT cels FROM digests")["cels"] == 2
+
+
+def test_each_site_says_its_own_price_and_how_it_sells():
+    # a cheaper fixed price beside an auction: the auction's bid is not shown as a price to pay
+    assert mail.sells({"yen": 20000, "gbp": 100, "auction": 0}) == "¥20,000 ~£100 · fixed price"
+    assert mail.sells({"yen": 30000, "gbp": None, "auction": 1}) == "¥30,000 · auction"
+    assert mail.sells({"yen": None, "gbp": None, "auction": 1}) == "auction"
