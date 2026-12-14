@@ -145,7 +145,9 @@ def sells(r) -> str:
 def _facts(c: dict) -> str:
     """One line under the title: code, show, kind and the LLM's note (where it is for sale, at
     what price and how, is a line of its own per site)."""
-    parts = [c["code"], c["label"], c["kind"] if c["kind"] != "cel" else "", c["notes"]]
+    # with no listing still up, the one price shown is the last one seen: say how it sold
+    sold = "" if c["places"] else "auction" if c["auction"] else "fixed price"
+    parts = [c["code"], c["label"], c["kind"] if c["kind"] != "cel" else "", sold, c["notes"]]
     return " · ".join(p for p in parts if p)
 
 
