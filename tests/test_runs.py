@@ -278,7 +278,7 @@ def test_a_crashed_sweep_says_so_in_an_alert(env, monkeypatch):
     rid = sweep.run(db, s, llm=LLM("", "", "claude"))
     assert db.one("SELECT status FROM runs WHERE id = ?", rid)["status"] == "failed"
     assert [(t, b, btn) for t, b, _link, btn in sent] == [
-        ("Problem: the sweep crashed", "RuntimeError", "Open runs")  # the type, not the message
+        ("Problem: the sweep crashed", "RuntimeError", "Open the runs")  # the type, not the message
     ]
     sent.clear()
     sweep.run(db, s, notify_on=False, llm=LLM("", "", "claude"))
