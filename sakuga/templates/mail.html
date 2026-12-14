@@ -4,7 +4,7 @@
 {% call m.frame(d, subject, heading, summary, g.now.strftime('%a %-d %b'), src("icon")) %}
   {% if not g.runs or g.bad_runs %}{{ m.note(d, health, "bad") }}{% endif %}
   {% for cel in g.cels %}
-    {{ m.item(d, cel.title, link('/cel/' ~ cel.id), src(cel.image), price(cel), facts(cel), "Open cel",
+    {{ m.item(d, cel.title or cel.code, link('/cel/' ~ cel.id), src(cel.image), price(cel), facts(cel), "Open cel",
               status="GAINAX limited" if cel.gainax else "", tone="warn", choices=cel.rate or [], places=cel.places) }}
   {% endfor %}
   {{ m.end(d, coverage, link("/today"), "Open Sakuga") }}
