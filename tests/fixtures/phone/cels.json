@@ -29,7 +29,9 @@
         "gbp": null,
         "text": "¥30,000",
         "gbp_text": "£150"
-      }
+      },
+      "vote": null,
+      "vote_version": 0
     },
     {
       "id": 1,
@@ -60,7 +62,9 @@
         "gbp": null,
         "text": "¥120,000",
         "gbp_text": "£600"
-      }
+      },
+      "vote": null,
+      "vote_version": 0
     }
   ],
   "page": 1,

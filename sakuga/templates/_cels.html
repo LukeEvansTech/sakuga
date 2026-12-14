@@ -4,10 +4,11 @@
 {%- endmacro %}
 
 {# new: every cel is new to the catalogue; new_if_for_sale: the cels are a digest, new unless gone #}
-{% macro grid(cels, label, new=false, new_if_for_sale=false) -%}
+{# back: the list's own address, where a vote returns to #}
+{% macro grid(cels, label, new=false, new_if_for_sale=false, back="") -%}
 <ul class="grid" aria-label="{{ label }}">
   {% for c in cels %}
-  <li class="cell{{ ' is-closed' if not c.available }}">
+  <li class="cell{{ ' is-closed' if not c.available }}" id="c{{ c.id }}">
     <a class="cell-link" href="/cel/{{ c.id }}">
       <span class="cell-head"><span class="num nowrap">{{ c.code }}</span><span>{{ c.sources | join(', ') or '–' }}</span></span>
       <span class="ph tall">{% if c.image %}<img src="/img/{{ c.image }}" alt="" loading="lazy" decoding="async">{% else %}<span class="no-ph">{{ no_photo }}</span>{% endif %}</span>
@@ -18,6 +19,7 @@
       {% set d = tile_days(c, new or new_if_for_sale) %}
       <span>{% if d %}<span class="muted num">{{ d }}</span>{% else %}{{ fkp.badge(st.word, st.tone) }}{% endif %}</span>
     </a>
+    {{ fkp.rating("/cel/" ~ c.id ~ "/vote", c.vote or "", thumbs=false, fields={"return": back, "seen": c.vote_rev}) }}
   </li>
   {% endfor %}
 </ul>

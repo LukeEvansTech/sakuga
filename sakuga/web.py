@@ -3,13 +3,18 @@
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable
+from typing import Annotated, Any, Callable
+from urllib.parse import parse_qsl
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Path as InPath
+from fastapi import Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import (
     HTMLResponse,
     JSONResponse,
@@ -19,8 +24,9 @@ from fastapi.templating import Jinja2Templates
 from fieldkit import api, design, guard
 from fieldkit import images as fkimages
 from fieldkit import metrics, pages, runs, scheduler
+from pydantic import BaseModel
 
-from . import mail, sweep
+from . import mail, sweep, votes
 from .catalog import site
 from .config import Settings
 from .db import DB
@@ -37,7 +43,14 @@ SORTS = {
     "price_desc": "Price, high first",
     "ending": "Ending soonest",
 }
-SHOWS = {"available": "For sale", "gone": "No longer for sale", "all": "Everything"}
+# A cel rated bad is left out of the first two; Everything and Rated bad still show it.
+SHOWS = {
+    "available": "For sale",
+    "gone": "No longer for sale",
+    "good": "Rated good",
+    "bad": "Rated bad",
+    "all": "Everything",
+}
 TABS = [
     ("today", "Today", "/today"),
     ("catalogue", "Catalogue", "/catalogue"),
@@ -185,9 +198,12 @@ def catalogue_where(f: dict) -> tuple[str, list]:
         where.append("c.kind = ?")
         args.append(f["kind"])
     if f["show"] == "available":
-        where.append("c.available = 1")
+        where.append(f"c.available = 1 AND c.{votes.NOT_BAD}")
     elif f["show"] == "gone":
-        where.append("c.available = 0")
+        where.append(f"c.available = 0 AND c.{votes.NOT_BAD}")
+    elif f["show"] in votes.WORDS:
+        where.append("c.vote = ?")
+        args.append(f["show"])
     if f["source"] in SOURCES:
         where.append(
             "EXISTS (SELECT 1 FROM listings l WHERE l.cel_id = c.id AND l.ok = 1"
@@ -234,26 +250,67 @@ def franchise_counts(db: DB) -> dict[str, int]:
         r["franchise"]: r["n"]
         for r in db.all(
             "SELECT franchise, COUNT(*) n FROM cels WHERE available = 1 AND rejected = 0"
-            " GROUP BY franchise"
+            f" AND {votes.NOT_BAD} GROUP BY franchise"
         )
     }
 
 
 def today_view(db: DB) -> dict:
     """What Today shows: cels new since the digest, the last digest and what it carried."""
-    fresh = [cel_view(db, r) for r in sweep.new_since_digest(db)]
+    fresh = [cel_view(db, r) for r in sweep.new_since_digest(db) if r["vote"] != "bad"]
     last = db.one("SELECT * FROM digests ORDER BY id DESC LIMIT 1")
     sent = []
     if last:
         sent = [
             cel_view(db, r)
             for r in db.all(
-                "SELECT * FROM cels WHERE digest_id = ? AND rejected = 0 ORDER BY first_seen DESC",
+                "SELECT * FROM cels WHERE digest_id = ? AND rejected = 0"
+                f" AND {votes.NOT_BAD} ORDER BY first_seen DESC",
                 last["id"],
             )
         ]
-    total = db.one("SELECT COUNT(*) n FROM cels WHERE available = 1 AND rejected = 0")
+    total = db.one(
+        f"SELECT COUNT(*) n FROM cels WHERE available = 1 AND rejected = 0 AND {votes.NOT_BAD}"
+    )
     return {"fresh": fresh, "sent": sent, "digest": last, "available": total["n"] if total else 0}
+
+
+def mail_vote(db: DB):
+    """``act`` and ``undo`` for ``pages.mail_action``: a Good or Bad pressed in the email, set
+    through the write the page and the phone use. Undo puts back what the press replaced, and
+    only while the verdict is still as the press left it."""
+
+    def settle(fields: dict[str, str], back: bool) -> tuple:
+        asked, rating = fields.get("cel", ""), fields.get("rating", "")
+        if not asked.isdecimal() or len(asked) > 12 or rating not in votes.WORDS:
+            raise HTTPException(400)
+        row = db.one("SELECT title_en, title_jp FROM cels WHERE id = ?", int(asked))
+        name, there = (row["title_en"] or row["title_jp"]) if row else "", f"/cel/{asked}"
+        try:
+            if not back:
+                done = votes.put(db, int(asked), rating)
+            else:
+                left = fields.get("left", "")
+                done = votes.put(
+                    db, int(asked), fields.get("was", ""), int(left) if left.isdecimal() else -1
+                )
+        except (votes.Stale, ValueError):
+            return "Left as it is", f"{name} has changed since, so nothing was changed.", there
+        if done is None:
+            raise HTTPException(404)
+        if not back:
+            word = votes.WORDS[rating].lower()
+            return (
+                f"Rated {word}",
+                f"{name} is rated {word}.",
+                there,
+                {"was": done[0], "left": done[1]},
+            )
+        if fields.get("was"):
+            return "Rating put back", f"{name} is rated {fields['was']} again.", there
+        return "Rating removed", f"{name} is unrated again.", there
+
+    return (lambda fields: settle(fields, False)), (lambda fields: settle(fields, True))
 
 
 def full(img_dir: Path, name: str) -> str:
@@ -385,6 +442,26 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             raise pages.not_found("Cel not found", "Open the Catalogue", "/catalogue")
         return page(request, "cel.html", "catalogue", **d)
 
+    @app.post("/cel/{cel_id}/vote")
+    async def vote(request: Request, cel_id: CelId):
+        form = dict(parse_qsl((await request.body())[:4096].decode("utf-8", "replace")))
+        rating = form.get("rating", "")
+        if rating not in votes.WORDS:
+            raise HTTPException(400, "rating must be good or bad")
+        # the version the page was drawn with: a press from a page gone stale changes nothing
+        seen = int(form["seen"]) if form.get("seen", "").isdecimal() else -1
+        with contextlib.suppress(votes.Stale):
+            was, rev = await run_in_threadpool(votes.put, db, cel_id, rating, seen) or ("", 0)
+            if was == rating:  # pressed again, the button lets go
+                await run_in_threadpool(votes.put, db, cel_id, "", rev)
+        back = form.get("return", "")
+        listed = back in ("/today", "/catalogue") or back.startswith("/catalogue?")
+        target = f"{back}#c{cel_id}" if listed else f"/cel/{cel_id}"
+        return RedirectResponse(target, status_code=303)
+
+    act, undo = mail_vote(db)
+    pages.mail_action(app, tpl, db=db, path=mail.VOTE, act=act, undo=undo)
+
     def runs_context(_request: Request) -> dict:
         """The Runs page's own panels: digests and LLM spend, after the table."""
         return {
@@ -475,6 +552,14 @@ FILTERS: dict[str, dict[str, str]] = {
 DEFAULTS = {"franchise": "", "source": "", "kind": "", "show": "available", "sort": "newest"}
 
 
+CelId = Annotated[int, InPath(ge=1, le=10**12)]  # a number SQLite can hold
+
+
+class VoteForm(BaseModel):
+    rating: str | None  # "good", "bad", or null for none
+    seen: int  # the vote_version the phone last read
+
+
 def read_filters(request: Request) -> dict[str, str]:
     """The catalogue's filter from the query; an unknown value is a 400, never ignored."""
     f = dict(DEFAULTS)
@@ -540,6 +625,8 @@ def mount_phone(  # pylint: disable=too-many-locals
             "picture_full": picture_full(c["image"]),
             "no_picture_text": None if c["image"] else NO_PHOTO,
             "price": price(c["best"].get("yen"), c["best"].get("gbp")),
+            "vote": c["vote"],  # "good", "bad" or null
+            "vote_version": c["vote_rev"],  # sent back as `seen` with a new verdict
         }
 
     def seen_words(x) -> str:
@@ -630,6 +717,19 @@ def mount_phone(  # pylint: disable=too-many-locals
             for x in c["listings"]
         ]
         return out
+
+    @app.put("/api/v1/cels/{cel_id}/vote")
+    def save_vote(cel_id: CelId, form: VoteForm) -> dict[str, Any]:
+        try:
+            done = votes.put(db, cel_id, form.rating or "", form.seen)
+        except votes.Stale as e:
+            api.check_seen(form.seen, e.current)
+            raise
+        except ValueError as e:
+            raise api.Problem(422, str(e)) from e
+        if done is None:
+            raise api.Problem(404, "No such cel.")
+        return {"vote": form.rating or None, "vote_version": done[1]}
 
     @app.post("/api/v1/sweep", status_code=202)
     def sweep_now() -> Any:

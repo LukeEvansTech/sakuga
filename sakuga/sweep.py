@@ -15,7 +15,7 @@ from pathlib import Path
 
 from fieldkit import notify, runs
 
-from . import catalog, ebay, filters, images, mail, sources
+from . import catalog, ebay, filters, images, mail, sources, votes
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
@@ -359,7 +359,8 @@ def ingest(
             if cel_id is None:
                 cel_id = db.run(
                     "INSERT INTO cels (franchise, kind, title_en, title_jp, notes, image, phash, gainax,"
-                    " baseline, first_seen, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    " baseline, first_seen, last_seen, vote_rev)"  # from the clock: votes.py
+                    " VALUES (?,?,?,?,?,?,?,?,?,?,?, CAST(strftime('%s','now') AS INTEGER))",
                     c["franchise"],
                     k.kind,
                     v.get("title_en", ""),
@@ -636,6 +637,7 @@ def regroup(db: DB, llm: LLM, s: Settings, raw: Raw, cel_id: int, image: str, ph
                 " baseline = MAX(baseline, ?) WHERE id = ?",
                 (now(), cel["first_seen"], cel["baseline"], match),
             )
+            con.execute(votes.CARRY, (cel_id, match, cel_id))  # its verdict goes with it
             con.execute("DELETE FROM cels WHERE id = ?", (cel_id,))
     log.info("listing %s joined cel %d (its photo arrived late)", raw.id, match)
 

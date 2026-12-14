@@ -29,7 +29,9 @@
         "gbp": null,
         "text": "¥30,000",
         "gbp_text": "£150"
-      }
+      },
+      "vote": null,
+      "vote_version": 0
     }
   ],
   "digest": {
@@ -68,7 +70,9 @@
         "gbp": 40.0,
         "text": "£40",
         "gbp_text": null
-      }
+      },
+      "vote": null,
+      "vote_version": 0
     },
     {
       "id": 1,
@@ -99,7 +103,9 @@
         "gbp": null,
         "text": "¥120,000",
         "gbp_text": "£600"
-      }
+      },
+      "vote": null,
+      "vote_version": 0
     }
   ],
   "available": 2

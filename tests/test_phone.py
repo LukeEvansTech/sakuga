@@ -204,7 +204,7 @@ def test_the_catalogue_pages_in_the_same_order_as_the_page(made):
         ("/api/v1/cels?page=x", "Page must be a whole number from 1."),
         ("/api/v1/cels?franchise=nope", "Franchise must be one of: "),
         ("/api/v1/cels?source=Amazon", "Source must be one of: Yahoo, Mercari, "),
-        ("/api/v1/cels?show=", "Show must be one of: available, gone, all"),
+        ("/api/v1/cels?show=", "Show must be one of: available, gone, good, bad, all"),
         ("/api/v1/cels?sort=cheapest", "Sort must be one of: "),
         ("/api/v1/runs?page=-1", "Page must be a whole number from 1."),
     ],

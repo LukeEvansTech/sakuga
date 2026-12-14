@@ -1,0 +1,109 @@
+"""The owner's Good or Bad on a cel: one write behind the page, the email's links and the phone."""
+
+import re
+
+import pytest
+from fastapi.testclient import TestClient
+from sakuga import mail, votes
+from sakuga.web import create_app
+from test_mail import mailed  # noqa: F401  pylint: disable=unused-import
+
+PRESS = {"sec-fetch-mode": "navigate", "sec-fetch-dest": "document"}
+
+
+def vote(db, cel_id):
+    r = db.one("SELECT vote, vote_rev FROM cels WHERE id = ?", cel_id)
+    return r["vote"], r["vote_rev"]
+
+
+def test_put_sets_once_and_refuses_a_stale_write(env):
+    _, db = env
+    assert votes.put(db, 2, "good") == ("", 1)
+    assert votes.put(db, 2, "good") == ("good", 1)  # the same again changes nothing
+    with pytest.raises(votes.Stale) as e:
+        votes.put(db, 2, "bad", seen=0)
+    assert e.value.current == 1 and vote(db, 2) == ("good", 1)
+    assert votes.put(db, 2, "", seen=1) == ("good", 2) and vote(db, 2) == (None, 2)
+    assert votes.put(db, 99, "good") is None
+    with pytest.raises(ValueError):
+        votes.put(db, 2, "maybe")
+
+
+def test_a_cel_rated_bad_leaves_the_lists(env):
+    s, db = env
+    c = TestClient(create_app(s, db))
+    assert 'id="c2"' in c.get("/today").text and 'id="c2"' in c.get("/catalogue").text
+    c.post("/cel/2/vote", data={"rating": "bad", "seen": "7"})  # a page drawn before a change
+    assert vote(db, 2) == (None, 0)
+    r = c.post(
+        "/cel/2/vote",
+        data={"rating": "bad", "return": "/today", "seen": "0"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303 and r.headers["location"] == "/today#c2"
+    assert vote(db, 2)[0] == "bad"
+    assert 'id="c2"' not in c.get("/today").text
+    assert 'id="c2"' not in c.get("/catalogue").text
+    assert 'id="c2"' in c.get("/catalogue?show=bad").text
+    assert 'id="c2"' in c.get("/catalogue?show=all").text
+    assert 'aria-pressed="true"' in c.get("/cel/2").text
+    # pressed again, it lets go; a return to anywhere else goes to the cel's page
+    r = c.post(
+        "/cel/2/vote", data={"rating": "bad", "return": "//x", "seen": "1"}, follow_redirects=False
+    )
+    assert r.headers["location"] == "/cel/2" and vote(db, 2)[0] is None
+    c.post("/cel/3/vote", data={"rating": "good", "seen": "0"})
+    page = c.get("/catalogue?show=good").text
+    assert 'id="c3"' in page and 'id="c2"' not in page
+    assert c.post("/cel/2/vote", data={"rating": "maybe", "seen": "2"}).status_code == 400
+
+
+# pylint: disable-next=redefined-outer-name
+def test_a_vote_pressed_in_the_email_is_recorded_once_and_undone(mailed):  # noqa: F811
+    s, db = mailed
+    c = TestClient(create_app(s, db), base_url=s.common.public_url)
+    assert mail.run(db, s)[0] == "sent"
+    html = db.get(mail.LAST_HTML, "")
+    links = re.findall(r'href="([^"]*/mail/vote\?[^"]*)"[^>]*>(Good|Bad)</a>', html)
+    assert len(links) == 4  # Good and Bad on each of the two cels
+    bad = next(u for u, w in links if w == "Bad" and "cel=2" in u).replace("&amp;", "&")
+    path = bad[bad.index("/mail/vote") :]
+    # a fetch that is no press (a preview, a scanner) records nothing
+    c.get(path)
+    assert vote(db, 2) == (None, 0)
+    # a link the app did not sign is refused
+    assert c.get(path.replace("cel=2", "cel=3"), headers=PRESS).status_code == 400
+    done = c.get(path, headers=PRESS).text
+    assert "Rated bad" in done and vote(db, 2) == ("bad", 1)
+    c.get(path, headers=PRESS)  # pressed again: nothing is written
+    assert vote(db, 2) == ("bad", 1)
+    form = dict(re.findall(r'name="(\w+)" value="([^"]*)"', done)) | {"undo": "1"}
+    assert "Rating removed" in c.post("/mail/vote", data=form).text and vote(db, 2)[0] is None
+    # Good over a bad, changed elsewhere before Undo: Undo leaves it; unchanged, it puts bad back
+    votes.put(db, 3, "bad")
+    good = next(u for u, w in links if w == "Good" and "cel=3" in u).replace("&amp;", "&")
+    done = c.get(good[good.index("/mail/vote") :], headers=PRESS).text
+    form = dict(re.findall(r'name="(\w+)" value="([^"]*)"', done)) | {"undo": "1"}
+    votes.put(db, 3, "")
+    assert "Left as it is" in c.post("/mail/vote", data=form).text and vote(db, 3)[0] is None
+    db.run("UPDATE cels SET vote = 'good', vote_rev = ? WHERE id = 3", int(form["left"]))
+    assert "Rating put back" in c.post("/mail/vote", data=form).text and vote(db, 3)[0] == "bad"
+
+
+def test_the_phone_reads_and_writes_the_vote(env):
+    s, db = env
+    c = TestClient(create_app(s, db))
+    got = c.get("/api/v1/cels/2").json()
+    assert got["vote"] is None and got["vote_version"] == 0
+    r = c.put("/api/v1/cels/2/vote", json={"rating": "good", "seen": 0})
+    assert r.status_code == 200 and r.json() == {"vote": "good", "vote_version": 1}
+    stale = c.put("/api/v1/cels/2/vote", json={"rating": "bad", "seen": 0})
+    assert stale.status_code == 409 and stale.json()["current"] == 1 and vote(db, 2)[0] == "good"
+    assert c.put("/api/v1/cels/2/vote", json={"rating": None, "seen": 1}).json()["vote"] is None
+    assert c.put("/api/v1/cels/2/vote", json={"rating": "meh", "seen": 2}).status_code == 422
+    assert c.put("/api/v1/cels/99/vote", json={"rating": "good", "seen": 0}).status_code == 404
+    huge = c.put(f"/api/v1/cels/{'9' * 40}/vote", json={"rating": "good", "seen": 0})
+    assert huge.status_code == 422
+    c.put("/api/v1/cels/2/vote", json={"rating": "bad", "seen": 2})
+    assert [x["id"] for x in c.get("/api/v1/cels").json()["items"]] == [3, 1]
+    assert [x["id"] for x in c.get("/api/v1/cels?show=bad").json()["items"]] == [2]

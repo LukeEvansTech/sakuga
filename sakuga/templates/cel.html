@@ -7,6 +7,7 @@
 {{ fkp.page_head(c.title, level=1, sub=jp, crumbs=[(c.label, "/catalogue?franchise=" ~ (c.franchise | urlencode)), (c.code, "")]) }}
 {% set st = states[state(c.available)] %}
 <p>{{ fkp.badge(st.word, st.tone) }} {% if c.available %}on {{ c.sources | join(', ') }}{% else %}no longer for sale{% endif %}</p>
+{{ fkp.rating("/cel/" ~ c.id ~ "/vote", c.vote or "", thumbs=false, fields={"seen": c.vote_rev}) }}
 
 <section class="panel">
   {{ fkp.panel_head("Photos", photos | length) }}
