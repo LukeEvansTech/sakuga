@@ -67,16 +67,15 @@ def taste(db: DB, template: str) -> str:
     """``template`` ({good}, {bad}) filled with the cels rated each way, or "" when there are
     none: what the model is told so it can say how well a new cel matches."""
 
+    rated = db.all(  # one read, so a vote changing meanwhile cannot land a cel in both lists
+        "SELECT vote, title_en, title_jp, kind, notes FROM cels WHERE vote IS NOT NULL"
+        " AND rejected = 0 ORDER BY voted DESC, id DESC"
+    )
+
     def lines(rating: str) -> str:
-        rows = db.all(
-            "SELECT title_en, title_jp, kind, notes FROM cels WHERE vote = ? AND rejected = 0"
-            " ORDER BY voted DESC, id DESC LIMIT ?",
-            rating,
-            EXAMPLES,
-        )
         return "\n".join(
             f"- {(r['title_en'] or r['title_jp'])[:90]} ({r['kind']}; {(r['notes'] or '')[:120]})"
-            for r in rows
+            for r in [r for r in rated if r["vote"] == rating][:EXAMPLES]
         )
 
     good, bad = lines("good"), lines("bad")
