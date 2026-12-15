@@ -44,20 +44,3 @@ def test_category_jobs_and_franchise_job_names():
         assert sources.job_names(key) <= names
     assert "ebay:cowboy bebop cell:1529" in sweep.franchise_jobs("bebop")
     assert sweep.franchise_jobs("bebop") & {n for n, _, _ in ebay.jobs(ebay.Client("i", "s"))}
-
-
-def test_a_title_the_picture_cuts_short_is_read_whole():
-    cut = "ドラゴンボール☆実使用セル画☆動画☆スーパーサイヤ人4☆孫悟"
-    whole = cut + "空☆鳥山明"
-
-    def title(en, jp=cut):
-        return sources.buyee_rows([{**card(1), "jp": jp, "en": en}])[0].title
-
-    assert title(whole) == whole  # the name the search found it by is past the cut
-    assert title("Dragon Ball Actual Cel Super Saiyan 4") == cut  # never Buyee's translation
-    assert (
-        title("Dragon Ball Z Goku cel", "") == ""
-    )  # no picture title: the filter reads the English
-    assert (
-        title("セル画 孫悟空", "セル画  孫") == "セル画 孫悟空"
-    )  # the page shows two spaces as one

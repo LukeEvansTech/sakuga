@@ -195,6 +195,11 @@ def franchise_of(title: str, extra: str = "", english: bool = False) -> str | No
             continue
         if any(t in text for t in f["jp"]) or any(t in low for t in f["en"]):
             return key
+    # Buyee's picture title stops at 30 characters, often before the character's name, and the card
+    # beside it goes on. Read only when the start names nothing: sellers pad the end with other shows.
+    cut, whole = " ".join(title.split()), " ".join(extra.split())
+    if cut and whole != cut and whole.startswith(cut):
+        return franchise_of(whole)
     return None
 
 

@@ -154,3 +154,13 @@ def test_goku_midnight_eye_is_not_dragon_ball():
     assert (
         classify("Goku Midnight Eye production cel", "", 10000, False, False, english=True) is None
     )
+
+
+def test_a_title_cut_before_the_name_is_read_on():
+    cut = "ドラゴンボール☆実使用セル画☆動画☆スーパーサイヤ人4☆孫悟"
+    assert franchise_of(cut, cut + "空☆鳥山明") == "goku"
+    assert franchise_of(cut, "Dragon Ball Super Saiyan 4 Son Goku") is None  # a translation
+    assert franchise_of("セル画  孫", "セル画 孫悟空") == "goku"  # two spaces shown as one
+    # the show named first stands, whatever the end is padded with
+    bebop = "カウボーイビバップ セル画 スパイク"
+    assert franchise_of(bebop, bebop + " 検 エヴァンゲリオン 綾波レイ") == "bebop"

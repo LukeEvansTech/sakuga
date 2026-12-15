@@ -138,15 +138,12 @@ def buyee_rows(rows: list[dict], hint: str = "") -> list[Raw]:
         if not r["href"]:
             continue
         m = re.search(r"/([A-Za-z0-9]+)(?:\?|$)", r["href"])  # last path segment: the Yahoo id
-        # the picture's title stops at 30 characters, often before the character's name
-        cut = " ".join(r["jp"].split())
-        whole = cut and " ".join(r["en"].split()).startswith(cut)
         info = re.sub(r"Time Remaining\s*", "", r["info"]).replace("Number of Bids", "bids")
         out.append(
             Raw(
                 id="yahoo:" + (m.group(1) if m else r["href"]),
                 source="Yahoo",
-                title=r["en"] if whole else r["jp"],
+                title=r["jp"],
                 extra=r["en"],
                 url=r["href"].split("?")[0],
                 img_url=r["img"],
