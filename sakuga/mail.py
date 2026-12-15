@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+from collections import Counter
 from pathlib import Path
 
 from fieldkit import design
@@ -191,7 +192,12 @@ def health_text(g: dict) -> str:
     if g["bad_runs"]:
         out += f", {g['bad_runs']} failed or cut off"
     if g["failed_sources"]:
-        out += "; searches that failed: " + ", ".join(f"{n} ({k}×)" for n, k in g["failed_sources"])
+        # per site: one refused sweep names every search of that site, and /runs lists them
+        sites: Counter[str] = Counter()
+        for name, k in g["failed_sources"]:
+            key = name.split(":")[0].split("-")[0]
+            sites["eBay" if key == "ebay" else key.title()] += k
+        out += "; searches that failed: " + ", ".join(f"{n} {k}" for n, k in sites.most_common())
     return out + "."
 
 
