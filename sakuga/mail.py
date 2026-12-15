@@ -228,7 +228,8 @@ def run(db: DB, s: Settings) -> tuple[str, list[int]]:
 
     g = gather(db, dt.datetime.now(ZoneInfo(s.common.timezone)))
     res = send(s, g)
-    notify.keep(db, subject(g), "", res, link=s.common.link("/digest/last"))  # in the history
+    # in the history, and an alert when it failed: the digest is not a run, so nothing else tells
+    notify.keep(db, subject(g), "", res, link=s.common.link("/digest/last"), common=s.common)
     if res == "sent":
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         with db.tx() as con:
