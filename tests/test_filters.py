@@ -157,10 +157,15 @@ def test_goku_midnight_eye_is_not_dragon_ball():
 
 
 def test_a_title_cut_before_the_name_is_read_on():
+    def show(title, extra, hint=""):
+        c = classify(title, extra, 9000, True, True, hint=hint)
+        return c and c["franchise"]
+
     cut = "ドラゴンボール☆実使用セル画☆動画☆スーパーサイヤ人4☆孫悟"
-    assert franchise_of(cut, cut + "空☆鳥山明") == "goku"
-    assert franchise_of(cut, "Dragon Ball Super Saiyan 4 Son Goku") is None  # a translation
-    assert franchise_of("セル画  孫", "セル画 孫悟空") == "goku"  # two spaces shown as one
-    # the show named first stands, whatever the end is padded with
-    bebop = "カウボーイビバップ セル画 スパイク"
-    assert franchise_of(bebop, bebop + " 検 エヴァンゲリオン 綾波レイ") == "bebop"
+    assert show(cut, cut + "空☆鳥山明") == "goku"
+    assert show(cut, "Dragon Ball Super Saiyan 4 Son Goku Cel") is None  # a translation
+    assert show("セル画  孫", "セル画 孫悟空") == "goku"  # two spaces shown as one
+    # the show named first stands, then the category's, whatever the end is padded with
+    pad = " 検 エヴァンゲリオン 綾波レイ"
+    assert show("カウボーイビバップ セル画", "カウボーイビバップ セル画" + pad) == "bebop"
+    assert show("セル画 カウボーイビ", "セル画 カウボーイビバップ" + pad, "bebop") == "bebop"
