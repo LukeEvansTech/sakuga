@@ -228,11 +228,15 @@ def test_a_stored_thumbnail_is_replaced_by_a_larger_source_only(env, monkeypatch
     )
     db.run("UPDATE cels SET image = ? WHERE id = 1", old)
     fake_fetch(monkeypatch, {EBAY_BIG: http(404), EBAY: jpeg(200, 200)})
-    assert (
-        images.backfill(db, s.img_dir)["source no bigger"] == 1
-    )  # never swapped for a smaller one
+
+    def swap():
+        return images.replace(db, "yahoo:a1", EBAY, s.img_dir)
+
+    assert swap() == "source no bigger"  # never swapped for a smaller one
+    fake_fetch(monkeypatch, {EBAY_BIG: b"cut short", EBAY: jpeg(200, 200)})
+    assert swap() == "source no bigger"  # a large one that does not decode: the size given is read
     fake_fetch(monkeypatch, {EBAY_BIG: jpeg(500, 400)})
-    assert images.backfill(db, s.img_dir)["written"] == 1
+    assert swap() == "written"
     new = db.one("SELECT image FROM listings WHERE id = 'yahoo:a1'")["image"]
     assert new != old and db.one("SELECT image FROM cels WHERE id = 1")["image"] == new
     assert Image.open(s.img_dir / new).size == (500, 400) and (s.img_dir / old).exists()
@@ -310,3 +314,14 @@ def test_a_lots_full_photo_is_tried_until_it_comes_then_groups_the_cel(env, monk
     fake_fetch(monkeypatch, {"full": full, "seal": seal})
     row = sweep_once(lot())
     assert (row["image"], row["photos_done"], row["cel_id"]) == (name, 1, 1)  # joined the known cel
+
+
+def test_a_first_photo_that_comes_late_is_judged(env, monkeypatch):
+    s, db = env
+    db.run("UPDATE listings SET image = '', phash = '', recheck = 0 WHERE id = 'yahoo:a1'")
+    raw = Raw("yahoo:a1", "Yahoo", "エヴァンゲリオン セル画", "https://x.invalid", "")
+    raw.full = "full"  # its search card had no picture at all
+    fake_fetch(monkeypatch, {"full": jpeg(1200, 950)})
+    sweep.ingest(db, s, LLM("", "", "claude"), [raw], 200.0, False)
+    row = db.one("SELECT image, img_url, recheck FROM listings WHERE id = 'yahoo:a1'")
+    assert row["image"] and (row["img_url"], row["recheck"]) == ("full", 1)

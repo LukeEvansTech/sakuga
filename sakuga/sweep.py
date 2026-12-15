@@ -277,14 +277,14 @@ def ingest(
             # From the address stored with the photo: the listing may show another one by now.
             if old["image"] and not old["active"] and old["img_url"] and not large.exists():
                 images.fetch_large(old["img_url"], large, raw.url)
-            if not old["image"] and raw.img_url:  # a photo that failed to download: try again
+            if not old["image"] and (raw.img_url or raw.full):  # it failed to download: try again
                 image, ph = images.download_main(raw, s.img_dir)
                 if image:
                     db.run(
-                        "UPDATE listings SET image=?, phash=?, img_url=? WHERE id=?",
+                        "UPDATE listings SET image=?, phash=?, img_url=?, recheck=ok WHERE id=?",
                         image,
                         ph,
-                        raw.img_url,  # the address its large copy is fetched from again
+                        raw.img_url,
                         raw.id,
                     )
                     if old["cel_id"]:

@@ -164,6 +164,7 @@ def render(s: Settings, g: dict, src) -> tuple[str, str]:
         g=g,
         src=src,
         link=s.common.link,
+        open=fkmail.open_link(s.common, "/today", "today"),
         subject=title,
         heading=f"{n} new cel{'s' if n != 1 else ''}" if n else "No new cels",
         summary="".join(f"{k} {label}, " for label, k in g["by"])[:-2]
@@ -200,13 +201,12 @@ def send(s: Settings, g: dict) -> str:
     photos = fkmail.Photos(domain="sakuga", limit=MAX_PHOTOS + 1)
     photos.add("icon", design.icon_jpeg("sakuga"))
     used = 0
-    for cel in g["cels"]:
-        if cel["image"]:
-            best = s.img_dir / images.full(s.img_dir, cel["image"])
-            # past half the room the rest are drawn smaller; one that does not fit is left out
-            jpeg = fkmail.thumb(best, PHOTO if used < PHOTO_BYTES / 2 else PHOTO // 2) or b""
-            if used + len(jpeg) <= PHOTO_BYTES and photos.add(cel["image"], jpeg):
-                used += len(jpeg)
+    for image in dict.fromkeys(cel["image"] for cel in g["cels"] if cel["image"]):
+        best = s.img_dir / images.full(s.img_dir, image)
+        # past half the room the rest are drawn smaller; one that does not fit is left out
+        jpeg = fkmail.thumb(best, PHOTO if used < PHOTO_BYTES / 2 else PHOTO // 2) or b""
+        if used + len(jpeg) <= PHOTO_BYTES and photos.add(image, jpeg):
+            used += len(jpeg)
     html, text = render(s, g, photos.src)
     return fkmail.send(
         c.smtp_host, c.smtp_port, c.mail_from, c.mail_to, subject(g), html, text, photos, "Sakuga"

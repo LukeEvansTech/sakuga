@@ -23,6 +23,7 @@ from fastapi.responses import (
 from fastapi.templating import Jinja2Templates
 from fieldkit import api, design, guard
 from fieldkit import images as fkimages
+from fieldkit import mail as fkmail
 from fieldkit import metrics, pages, runs, scheduler
 from pydantic import BaseModel
 
@@ -366,6 +367,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
 
     tpl.env.filters.update(yen=yen, gbp=gbp, in_gbp=in_gbp)
     pages.register(tpl.env, "sakuga", TABS, home="/today", tz=s.common.timezone)
+    fkmail.open_page(app, tpl)  # the email's "Open in Sakuga"
     tpl.env.globals.update(
         states=STATES,
         tile_days=tile_days,

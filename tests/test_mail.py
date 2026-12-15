@@ -3,6 +3,7 @@
 import dataclasses
 import datetime as dt
 import io
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -230,7 +231,18 @@ def test_the_photos_stop_at_what_a_relay_takes(mailed, monkeypatch):
     monkeypatch.setattr(mail.fkmail, "thumb", lambda _p, side: sides.append(side) or b"x" * 300)
     monkeypatch.setattr(mail.fkmail, "send", lambda *a: sent.append(a[7]) or "sent")
     g = mail.gather(db)
-    g["cels"] = [{**g["cels"][0], "image": f"{n}.jpg"} for n in range(5)]
+    g["cels"] = [{**g["cels"][0], "image": f"{n}.jpg"} for n in (0, 0, 1, 2, 3, 4)]
     assert mail.send(s, g) == "sent"
     assert sides == [1116, 1116, 558, 558, 558]  # past half the room, at half the size
     assert len(sent[0].parts) == 1 + 3  # the icon and the three that fit
+
+
+def test_the_emails_button_opens_today_in_the_app_or_on_the_page(mailed):
+    s, db = mailed
+    html, _ = mail.render(s, mail.gather(db), lambda _k: "")
+    assert "Open in Sakuga" in html
+    path = re.search(r'href="[^"]*?(/open\?[^"]+)"', html)[1].replace("&amp;", "&")
+    web = TestClient(create_app(s, db), base_url=s.common.public_url, follow_redirects=False)
+    assert web.get(path).headers["location"] == "/today"
+    phone = web.get(path, headers={"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2)"})
+    assert phone.headers["location"] == "sakuga://open?path=today"

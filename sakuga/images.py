@@ -88,7 +88,9 @@ def fetch_larger(url: str, referer: str = "") -> bytes:
     big = larger(url)
     if big != url:
         try:
-            return fetch(big, referer)
+            raw = fetch(big, referer)
+            _open(raw)  # one that does not decode is a failure too
+            return raw
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.info("image %s: %s, using the size given", big[:120], type(e).__name__)
     return fetch(url, referer)
@@ -230,7 +232,7 @@ def replace(db, listing: str, url: str, img_dir: Path, referer: str = "") -> str
         return "could not fetch"
     with db.tx() as c:
         c.execute(
-            "UPDATE listings SET image = ?, phash = ?, img_url = ?, recheck = ok WHERE id = ?",
+            "UPDATE listings SET image = ?, phash = ?, img_url = ?, recheck = MAX(recheck, ok) WHERE id = ?",
             (name, ph, url, listing),
         )
         c.execute(
@@ -243,21 +245,20 @@ def replace(db, listing: str, url: str, img_dir: Path, referer: str = "") -> str
 
 
 def backfill(db, img_dir: Path, limit: int | None = None, dry_run: bool = False) -> dict[str, int]:
-    """Write the `-l` copy beside each stored main photo that has none, newest listings first: only
-    the file, the name and hash stay. One stored under 640px was a thumbnail, so it is replaced when
-    its source now has a larger one. Further photos keep no source address, so only main photos are
-    done, and only those prune_large would keep. Safe beside a running sweep and to run again."""
+    """Write the `-l` copy beside each stored main photo that has none, newest listings first. Only
+    files are written: names, hashes and rows stay. Further photos keep no source address, so only
+    main photos are done, and only those prune_large would keep. Safe beside a running sweep and to
+    run again."""
     counts = {"written": 0, "already large": 0, "source no bigger": 0, "could not fetch": 0}
     done: set[str] = set()
     fetched = 0
     rows = db.all(
-        "SELECT id, image, img_url, url FROM listings l WHERE image != '' AND img_url != ''"
+        "SELECT image, img_url, url FROM listings l WHERE image != '' AND img_url != ''"
         f" AND {KEPT} ORDER BY first_seen DESC",  # nosec B608
         _gone_since(),
     )
     for r in rows:
-        small = 0 < _side(img_dir / r["image"]) < MAX_SIDE
-        if r["image"] in done and not small:  # a small one is replaced listing by listing
+        if r["image"] in done:
             continue
         done.add(r["image"])
         path = img_dir / large_name(r["image"])
@@ -272,8 +273,5 @@ def backfill(db, img_dir: Path, limit: int | None = None, dry_run: bool = False)
             continue
         if fetched > 1:
             time.sleep(0.5)
-        if small:
-            counts[replace(db, r["id"], r["img_url"], img_dir, r["url"])] += 1
-        else:
-            counts[fetch_large(r["img_url"], path, r["url"])] += 1
+        counts[fetch_large(r["img_url"], path, r["url"])] += 1
     return counts
