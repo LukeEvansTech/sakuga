@@ -683,7 +683,7 @@ def _notes(v: dict) -> str:
 READ_WHOLE = {"Mandarake", "Mandarake auction", "eBay"}
 STALE_DAYS = 3
 # Yahoo auctions run up to seven days, so one can leave the search window and still be running.
-# A Mandarake auction lot beyond a full 240-lot page is judged the same way (they end too).
+# A Mandarake auction lot a partial read left out is judged the same way (they end too).
 STALE_DAYS_BY_SOURCE = {"Yahoo": 8, "Mandarake auction": 8}
 MAX_CHECKS = 12
 

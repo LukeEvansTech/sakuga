@@ -8,7 +8,7 @@ All four work from headless Chromium outside Japan (checked 2026-11-05):
 - Mandarake shop, cel category 0701. A fresh browser is sent to the splash page until it has the
   `tr_mndrk_user` cookie, which the shop's front page sets.
 - Mandarake auctions, category anime_cel. Their keyword search returns nothing, so the whole
-  section (about 240 lots) is read and filtered here.
+  section (493 lots on 2026-12-15) is read page by page and filtered here.
 """
 
 from __future__ import annotations
@@ -46,6 +46,7 @@ CARDS_JS = r"""([sel, idre]) => {
 
 
 PAGE_CAP = 240  # both Mandarake lists show at most this many; a full page may be cut short
+AUCTION_PAGES = 6  # pages of Mandarake auction lots read per sweep; more is a partial read
 
 
 class Results(list):
@@ -247,26 +248,49 @@ def mandarake_shop(page) -> list[Raw]:
     return out
 
 
+def _auction_option(page, name: str, key: str, value: int) -> None:
+    """Change the auction list's page size or page number (counted from 0), as its own links do."""
+    with page.expect_navigation(wait_until="domcontentloaded", timeout=30000):
+        page.evaluate(f"setSearchOption('{name}', '{key}', {value})")
+    page.wait_for_selector("a[id^=goItemInfo]", timeout=20000)
+    page.wait_for_timeout(2000)
+
+
+def _auction_cards(page) -> list[dict]:
+    return page.evaluate(CARDS_JS, ["a[href*='itemInfoJa.html?index=']", r"index=(\d+)"])
+
+
+def _auction_total(page) -> float:
+    """How many lots the list says it holds; without end when it does not say."""
+    m = re.search(r"検索結果\s*([\d,]+)\s*件", page.inner_text("body"))
+    return int(m.group(1).replace(",", "")) if m else float("inf")
+
+
 def mandarake_auction(page) -> list[Raw]:
     _load(
         page,
         "https://ekizo.mandarake.co.jp/auction/item/itemsListJa.html?category=anime_cel",
         "a[id^=goItemInfo]",
     )
-    expanded = True
-    try:
-        with page.expect_navigation(wait_until="domcontentloaded", timeout=30000):
-            page.evaluate(f"setSearchOption('doSetListCount', 'listCount', {PAGE_CAP})")
-        page.wait_for_selector("a[id^=goItemInfo]", timeout=20000)
-        page.wait_for_timeout(2000)
-    except Exception:  # pylint: disable=broad-exception-caught
-        expanded = False  # the first page (about 72 lots) still reads, but is not the whole section
-    rows = page.evaluate(CARDS_JS, ["a[href*='itemInfoJa.html?index=']", r"index=(\d+)"])
-    if not rows:
-        raise RuntimeError("no Mandarake auction lots")
+    # A page that fails fails the search: it is retried, and nothing retires on it.
+    _auction_option(page, "doSetListCount", "listCount", PAGE_CAP)
+    total = _auction_total(page)
+    found: dict[str, dict] = {}
+    steady = True
+    for n in range(1, AUCTION_PAGES + 1):
+        cards = _auction_cards(page)
+        if not cards:
+            raise RuntimeError(f"no Mandarake auction lots on page {n}")
+        found |= {r["id"]: r for r in cards}
+        # a lot that ends mid-read moves the rest up, past a page already read, and lowers the total
+        held = _auction_total(page)
+        steady = steady and held == total
+        if n * PAGE_CAP >= held or n == AUCTION_PAGES:
+            break
+        _auction_option(page, "doSetSearchListIndex", "searchListIndex", n)
     out = Results()
-    out.complete = expanded and len(rows) < PAGE_CAP
-    for r in rows:
+    out.complete = steady and len(found) >= total
+    for r in found.values():
         m = re.search(r"\[\d+\]\s*(.+?)\s*\|?\s*Watch", r["text"])
         left = re.search(r"(ライブ開始まで|残り)\s*([\d日時間分秒]+)", r["text"])
         out.append(
