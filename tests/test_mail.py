@@ -255,3 +255,25 @@ def test_failed_searches_are_counted_per_site():
     assert mail.health_text(g) == (
         "17 sweeps ran, 1 failed or cut off; searches that failed: eBay 3, Buyee 2, Mandarake 1."
     )
+
+
+def test_a_failed_email_sends_one_alert_until_one_goes(mailed, monkeypatch):
+    s, db = mailed
+    alerts = []
+    monkeypatch.setattr(notify, "send", lambda _u, *a, **_k: alerts.append(a[:2]) or "sent")
+    FakeSMTP.fail = True
+    sweep.digest(db, s)
+    (title, body), *_ = alerts
+    assert title == "Problem: the mail failed" and "OSError" in body and "relay down" not in body
+
+    def told():
+        return sum(t == title for t, _ in alerts)
+
+    mail.run(db, s)
+    assert told() == 1  # said already
+    FakeSMTP.fail = False
+    mail.run(db, s)
+    assert told() == 1
+    FakeSMTP.fail = True
+    mail.run(db, s)
+    assert told() == 2

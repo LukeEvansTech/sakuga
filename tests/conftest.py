@@ -13,8 +13,8 @@ T = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).strftime("%Y-%m-%
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    """No test reads a SAKUGA_* or APNS_* setting from the shell it was started in."""
-    for k in [k for k in os.environ if k.startswith(("SAKUGA_", "APNS_"))]:
+    """No test uses the keys, channels or SAKUGA_* settings of the shell it was started in."""
+    for k in [k for k in os.environ if k.startswith(("SAKUGA_", "APNS_", "APPRISE_", "EBAY_"))]:
         monkeypatch.delenv(k)
 
 
