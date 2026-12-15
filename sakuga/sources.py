@@ -76,6 +76,7 @@ class Raw:
         compare=False,
     )
     photos: list[str] | None = None  # the listing's further photos; None until gathered
+    full: str = ""  # the main photo's full size, where the item page alone names it
     hint: str = ""  # the franchise of the Yahoo category it was found in
     meta: dict = field(default_factory=dict)
 
@@ -314,7 +315,7 @@ def more_photos(page, raw: Raw) -> list[str] | None:
     """URLs of the listing's photos after the main one (at most MORE_PHOTOS), or None when the item
     page did not say. The Mandarake shop answers [] (its main photo only). A Mandarake auction's list
     shows 200px thumbnails under numbers of their own: its lot page names the full photos, so
-    ``raw.img_url`` is set to the first of them."""
+    ``raw.full`` is set to the first of them."""
     if raw.source == "eBay":
         return raw.photos  # in the search results already
     if raw.source == "Mercari":
@@ -338,7 +339,7 @@ def more_photos(page, raw: Raw) -> list[str] | None:
         seen = list(dict.fromkeys(u for u in urls if u))
         if not seen:
             return None
-        raw.img_url = seen[0]
+        raw.full = seen[0]
         return seen[1 : 1 + MORE_PHOTOS]
     return []
 

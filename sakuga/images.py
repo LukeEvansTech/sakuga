@@ -149,6 +149,17 @@ def download(url: str, img_dir: Path, referer: str = "") -> tuple[str, str]:
         return "", ""
 
 
+def download_main(raw, img_dir: Path) -> tuple[str, str]:
+    """A listing's main photo at its full size, else as its search page shows it, so the cel is never
+    without one to be grouped by. ``raw.img_url`` is left as the address that was used."""
+    if raw.full:
+        got = download(raw.full, img_dir, raw.url)
+        if got[0]:
+            raw.img_url = raw.full
+            return got
+    return download(raw.img_url, img_dir, raw.url)
+
+
 def download_more(url: str, img_dir: Path, referer: str = "", guessed: bool = False) -> str | None:
     """A further photo's file; '' when the site says there is no such photo, None when it could not
     be fetched this time (worth another try). A guessed URL (Mercari's photo 3) answers 403 when
@@ -219,13 +230,15 @@ def replace(db, listing: str, url: str, img_dir: Path, referer: str = "") -> str
         return "could not fetch"
     with db.tx() as c:
         c.execute(
-            "UPDATE listings SET image = ?, phash = ?, img_url = ? WHERE id = ?",
+            "UPDATE listings SET image = ?, phash = ?, img_url = ?, recheck = ok WHERE id = ?",
             (name, ph, url, listing),
         )
         c.execute(
             "UPDATE cels SET image = ?, phash = ? WHERE id = ? AND image = ?",
             (name, ph, row["cel_id"], old),
         )
+        # what the model said of the thumbnail: it is asked again, of a photo it can read
+        c.execute("DELETE FROM same WHERE a = ? OR b = ?", (listing, str(row["cel_id"])))
     return "written"
 
 

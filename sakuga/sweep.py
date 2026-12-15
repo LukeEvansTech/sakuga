@@ -208,15 +208,16 @@ def _download_more(raw: Raw, img_dir: Path) -> tuple[list[str], bool]:
 
 
 def _full_photo(db: DB, llm: LLM, s: Settings, raw: Raw, old) -> bool:
-    """A lot stored as the list's thumbnail takes its lot page's full photo, and is grouped by it.
-    False while that has yet to arrive: the page is opened again."""
-    if old["image"] and raw.img_url != old["img_url"]:
-        if images.replace(db, raw.id, raw.img_url, s.img_dir, raw.url) == "could not fetch":
-            return False
-        if old["cel_id"]:
-            new = db.one("SELECT image, phash FROM listings WHERE id = ?", raw.id)
-            regroup(db, llm, s, raw, old["cel_id"], *new)
-    return bool(db.one("SELECT 1 FROM listings WHERE id = ? AND image != ''", raw.id))
+    """Swap a stored thumbnail for the item page's full photo. False: it has yet to arrive."""
+    if not raw.full or raw.full == raw.img_url or raw.full == old["img_url"]:
+        return True
+    if not old["image"]:  # the thumbnail came this sweep, for want of it
+        return False
+    got = images.replace(db, raw.id, raw.full, s.img_dir, raw.url)
+    if got == "written":
+        new = db.one("SELECT image, phash FROM listings WHERE id = ?", raw.id)
+        regroup(db, llm, s, raw, old["cel_id"], *new)
+    return got != "could not fetch"
 
 
 def ingest(
@@ -277,7 +278,7 @@ def ingest(
             if old["image"] and not old["active"] and old["img_url"] and not large.exists():
                 images.fetch_large(old["img_url"], large, raw.url)
             if not old["image"] and raw.img_url:  # a photo that failed to download: try again
-                image, ph = images.download(raw.img_url, s.img_dir, referer=raw.url)
+                image, ph = images.download_main(raw, s.img_dir)
                 if image:
                     db.run(
                         "UPDATE listings SET image=?, phash=?, img_url=? WHERE id=?",
@@ -296,8 +297,7 @@ def ingest(
                         regroup(db, llm, s, raw, old["cel_id"], image, ph)
             if old["ok"] and not old["photos_done"] and raw.photos is not None:
                 more, settled = _download_more(raw, s.img_dir)
-                if raw.source == "Mandarake auction":
-                    settled = _full_photo(db, llm, s, raw, old) and settled
+                settled = _full_photo(db, llm, s, raw, old) and settled
                 had = json.loads(old["photos"] or "[]")
                 new = [f for f in more if f not in had]
                 # The LLM judged it without these photos: ask again with them (a Cel Club seal).
@@ -328,7 +328,7 @@ def ingest(
         if not c:
             continue
         seen.add(raw.id)
-        image, ph = images.download(raw.img_url, s.img_dir, referer=raw.url)
+        image, ph = images.download_main(raw, s.img_dir)
         more, settled = _download_more(raw, s.img_dir)
         verdict = llm.classify(
             raw.title,
@@ -433,7 +433,7 @@ def ingest(
             t,
             t,
             json.dumps(more),
-            int(settled and bool(image or raw.source != "Mandarake auction")),  # 0: tried again
+            int(settled and raw.full in ("", raw.img_url)),  # 0: the missing are tried again
             int(
                 bool(more) and not image
             ),  # withheld for want of the main photo: asked once it comes

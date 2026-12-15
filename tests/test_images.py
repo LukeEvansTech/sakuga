@@ -268,14 +268,17 @@ def test_a_mandarake_lot_is_shown_by_its_full_photo_not_the_lists_thumbnail(env,
     again = DB(s.common.db_path)  # the next start sends it back to its lot page
     raw = lot()
     sweep.gather_photos(_Lot([]), again, [raw])
-    assert raw.photos is None and raw.img_url == "thumb"  # the page said nothing: tried again
+    assert raw.photos is None and raw.full == ""  # the page said nothing: tried again
     raw = lot()
     sweep.gather_photos(_Lot(["full", "back"]), again, [raw])
-    assert (raw.img_url, raw.photos) == ("full", ["back"])
+    assert (raw.full, raw.photos) == ("full", ["back"])
     fake_fetch(monkeypatch, {"full": jpeg(1200, 950), "back": jpeg(1200, 900, (0, 0, 9))})
     sweep.ingest(again, s, LLM("", "", "claude"), [raw], 200.0, False)
-    row = again.one("SELECT image, img_url, photos_done FROM listings WHERE id = 'yahoo:a1'")
+    row = again.one(
+        "SELECT image, img_url, photos_done, recheck FROM listings WHERE id = 'yahoo:a1'"
+    )
     assert row["img_url"] == "full" and row["photos_done"] == 1
+    assert row["recheck"] == 1  # the model judges it again, by a photo it can read
     assert Image.open(s.img_dir / images.large_name(row["image"])).size == (1200, 950)
     assert again.one("SELECT image FROM cels WHERE id = 1")["image"] == row["image"]
     DB(s.common.db_path)  # a later start leaves it done
@@ -288,11 +291,11 @@ def test_a_lots_full_photo_is_tried_until_it_comes_then_groups_the_cel(env, monk
     name, ph = images.store(full, s.img_dir)
     db.run("UPDATE cels SET image = ?, phash = ? WHERE id = 1", name, ph)  # the same cel, known
 
-    def lot(url="full"):
+    def lot():
         raw = Raw(
-            "ekizo:9", "Mandarake auction", "エヴァンゲリオン セル画", "https://x.invalid", url
+            "ekizo:9", "Mandarake auction", "エヴァンゲリオン セル画", "https://x.invalid", "thumb"
         )
-        raw.yen, raw.auction, raw.photos = 9000, True, ["seal"] if url == "full" else None
+        raw.yen, raw.auction, raw.photos, raw.full = 9000, True, ["seal"], "full"
         return raw
 
     def sweep_once(raw):
@@ -300,12 +303,10 @@ def test_a_lots_full_photo_is_tried_until_it_comes_then_groups_the_cel(env, monk
         return db.one("SELECT image, photos_done, cel_id FROM listings WHERE id = 'ekizo:9'")
 
     fake_fetch(monkeypatch, {"full": http(500), "seal": seal, "thumb": jpeg(200, 60, (9, 90, 9))})
-    row = sweep_once(lot())
-    assert (row["image"], row["photos_done"]) == ("", 0)  # the lot page is opened again
-    row = sweep_once(lot("thumb"))  # its page did not answer: the thumbnail, for now
-    assert row["image"] and row["photos_done"] == 0 and row["cel_id"] != 1
-    row = sweep_once(lot())
-    assert row["photos_done"] == 0  # still failing
+    for _ in range(2):  # the thumbnail, for now, and its lot page is opened again
+        row = sweep_once(lot())
+        assert row["image"] and row["photos_done"] == 0 and row["cel_id"] != 1
+    db.run("INSERT INTO same (a, b, same) VALUES ('ekizo:9', '1', 0)")  # said of the thumbnail
     fake_fetch(monkeypatch, {"full": full, "seal": seal})
     row = sweep_once(lot())
     assert (row["image"], row["photos_done"], row["cel_id"]) == (name, 1, 1)  # joined the known cel
