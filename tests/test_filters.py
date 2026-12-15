@@ -101,6 +101,7 @@ def test_new_franchises_on_real_titles():
     assert k("ドラゴンボールZ　孫悟空　セル画と動画　鳥山明　") == ("goku", "cel")
     # a title naming two goes to the first: Broly, then Vegeta, then Goku
     assert k("ドラゴンボール 孫悟空 ベジータ セル画") == ("vegeta", "cel")
+    assert k("ドラゴンボールZ　ベジット　セル画と動画　鳥山明") == ("vegeta", "cel")  # his fusion
     assert k("劇場版 ドラゴンボールZ ブロリー 孫悟空 セル画") == ("broly", "cel")
     assert franchise_of("", "Princess Mononoke Ashitaka cel") == "mononoke"
     assert franchise_of("", "Mononoke Kusuriuri cel") is None  # the 2007 series
@@ -153,3 +154,18 @@ def test_goku_midnight_eye_is_not_dragon_ball():
     assert (
         classify("Goku Midnight Eye production cel", "", 10000, False, False, english=True) is None
     )
+
+
+def test_a_title_cut_before_the_name_is_read_on():
+    def show(title, extra, hint=""):
+        c = classify(title, extra, 9000, True, True, hint=hint)
+        return c and c["franchise"]
+
+    cut = "ドラゴンボール☆実使用セル画☆動画☆スーパーサイヤ人4☆孫悟"
+    assert show(cut, cut + "空☆鳥山明") == "goku"
+    assert show(cut, "Dragon Ball Super Saiyan 4 Son Goku Cel") is None  # a translation
+    assert show("セル画  孫", "セル画 孫悟空") == "goku"  # two spaces shown as one
+    # the show named first stands, then the category's, whatever the end is padded with
+    pad = " 検 エヴァンゲリオン 綾波レイ"
+    assert show("カウボーイビバップ セル画", "カウボーイビバップ セル画" + pad) == "bebop"
+    assert show("セル画 カウボーイビ", "セル画 カウボーイビバップ" + pad, "bebop") == "bebop"

@@ -70,11 +70,12 @@ FRANCHISES: dict[str, dict[str, Any]] = {
     "vegeta": {
         "label": "Vegeta",
         "name": "Dragon Ball's Vegeta",
-        "jp": ["ベジータ"],
-        "en": ["vegeta"],
-        "buyee": ["ベジータ"],
-        "mercari": ["ベジータ セル画"],
+        "jp": ["ベジータ", "ベジット"],  # Vegito, his fusion with Goku
+        "en": ["vegeta", "vegito", "vegetto"],
+        "buyee": ["ベジータ", "ベジット"],
+        "mercari": ["ベジータ セル画", "ベジット セル画"],
         "ebay": "vegeta",
+        "ebay_also": ["vegito", "vegetto"],
         "dragonball": True,  # bare セル is Cell, the villain: only セル画 says cel
         "genga": False,
     },
@@ -221,6 +222,11 @@ def classify(
     hinted = not key and hint in FRANCHISES
     if hinted:
         key, in_cel_category = hint, True
+    # Buyee's picture title stops at 30 characters, often before the character's name, and the card
+    # beside it goes on. Read last: sellers pad the end with other shows.
+    cut, whole = " ".join(title.split()), " ".join(extra.split())
+    if not key and cut and whole.startswith(cut):
+        key = franchise_of(whole)
     if not key:
         return None
     if not auction and yen is not None and yen < MIN_YEN:
