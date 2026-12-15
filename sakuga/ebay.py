@@ -27,7 +27,7 @@ def queries(key: str) -> list[str]:
     (their titles may not say cel)."""
     f = FRANCHISES[key]
     words = ("cel", "cell", "genga", "douga") if f["genga"] else ("cel", "cell")
-    return [f"{f['ebay']} {w}" for w in words]
+    return [f"{name} {w}" for name in (f["ebay"], *f.get("ebay_also", ())) for w in words]
 
 
 QUERIES = [q for key in FRANCHISES for q in queries(key)]

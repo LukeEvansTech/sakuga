@@ -75,6 +75,7 @@ FRANCHISES: dict[str, dict[str, Any]] = {
         "buyee": ["ベジータ", "ベジット"],
         "mercari": ["ベジータ セル画", "ベジット セル画"],
         "ebay": "vegeta",
+        "ebay_also": ["vegito", "vegetto"],
         "dragonball": True,  # bare セル is Cell, the villain: only セル画 says cel
         "genga": False,
     },

@@ -50,8 +50,14 @@ def test_a_title_the_picture_cuts_short_is_read_whole():
     cut = "ドラゴンボール☆実使用セル画☆動画☆スーパーサイヤ人4☆孫悟"
     whole = cut + "空☆鳥山明"
 
-    def title(en):
-        return sources.buyee_rows([{**card(1), "jp": cut, "en": en}])[0].title
+    def title(en, jp=cut):
+        return sources.buyee_rows([{**card(1), "jp": jp, "en": en}])[0].title
 
     assert title(whole) == whole  # the name the search found it by is past the cut
     assert title("Dragon Ball Actual Cel Super Saiyan 4") == cut  # never Buyee's translation
+    assert (
+        title("Dragon Ball Z Goku cel", "") == ""
+    )  # no picture title: the filter reads the English
+    assert (
+        title("セル画 孫悟空", "セル画  孫") == "セル画 孫悟空"
+    )  # the page shows two spaces as one
