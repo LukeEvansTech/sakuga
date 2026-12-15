@@ -4,6 +4,7 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
+from fieldkit import verdict
 from sakuga import llm, mail, sweep, votes
 from sakuga.web import create_app
 from test_mail import mailed  # noqa: F401  pylint: disable=unused-import
@@ -63,9 +64,8 @@ def test_a_vote_pressed_in_the_email_is_recorded_once_and_undone(mailed):  # noq
     s, db = mailed
     c = TestClient(create_app(s, db), base_url=s.common.public_url)
     assert mail.run(db, s)[0] == "sent"
-    html = db.get(mail.LAST_HTML, "")
-    links = re.findall(r'href="([^"]*/mail/vote\?[^"]*)"[^>]*>(Good|Bad)</a>', html)
-    assert len(links) == 4  # Good and Bad on each of the two cels
+    assert "/mail/vote" not in db.get(mail.LAST_HTML, "")  # new emails carry none; old ones work
+    links = [(x[1], x[0]) for n in (2, 3) for x in verdict.mail(db, s.common, mail.VOTE, cel=n)]
     bad = next(u for u, w in links if w == "Bad" and "cel=2" in u).replace("&amp;", "&")
     path = bad[bad.index("/mail/vote") :]
     # a fetch that is no press (a preview, a scanner) records nothing

@@ -3,6 +3,7 @@
 import dataclasses
 import datetime as dt
 import io
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -218,5 +219,30 @@ def test_each_site_says_its_own_price_and_how_it_sells():
     assert mail.place(row) == ("Mercari", "¥20,000 ~£100", "u", "fixed price")
     row.update(source="Yahoo", gbp=None, auction=1)
     assert mail.place(row) == ("Buyee", "¥20,000", "u", "auction")
+    assert mail.place({**row, "source": "Mandarake auction"})[3] == ""  # its name says it
     row.update(yen=None)
     assert mail.place(row)[1:] == ("", "u", "auction")
+
+
+def test_the_photos_stop_at_what_a_relay_takes(mailed, monkeypatch):
+    s, db = mailed
+    sides, sent = [], []
+    monkeypatch.setattr(mail, "PHOTO_BYTES", 1000)
+    monkeypatch.setattr(mail.fkmail, "thumb", lambda _p, side: sides.append(side) or b"x" * 300)
+    monkeypatch.setattr(mail.fkmail, "send", lambda *a: sent.append(a[7]) or "sent")
+    g = mail.gather(db)
+    g["cels"] = [{**g["cels"][0], "image": f"{n}.jpg"} for n in (0, 0, 1, 2, 3, 4)]
+    assert mail.send(s, g) == "sent"
+    assert sides == [1116, 1116, 558, 558, 558]  # past half the room, at half the size
+    assert len(sent[0].parts) == 1 + 3  # the icon and the three that fit
+
+
+def test_the_emails_button_opens_today_in_the_app_or_on_the_page(mailed):
+    s, db = mailed
+    html, _ = mail.render(s, mail.gather(db), lambda _k: "")
+    assert "Open in Sakuga" in html
+    path = re.search(r'href="[^"]*?(/open\?[^"]+)"', html)[1].replace("&amp;", "&")
+    web = TestClient(create_app(s, db), base_url=s.common.public_url, follow_redirects=False)
+    assert web.get(path).headers["location"] == "/today"
+    phone = web.get(path, headers={"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2)"})
+    assert phone.headers["location"] == "sakuga://open?path=today"

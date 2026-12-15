@@ -77,6 +77,8 @@ def fetch(url: str, referer: str = "") -> bytes:
 def larger(url: str) -> str:
     """The same photo at a larger size where its address names the size; else the address as given."""
     url = re.sub(r"^(https://i\.ebayimg\.com/.*/s-l)\d+\.", r"\g<1>1600.", url)
+    url = re.sub(r"^(https://assets\.mercari-shops-static\.com/-/)small/", r"\g<1>large/", url)
+    url = re.sub(r"^(https://img\.mandarake\.co\.jp/(?:web)?shopimg/.*/)s_", r"\g<1>", url)
     m = re.match(r"https://static\.mercdn\.net/thumb/item/webp/([^/?]+)\.jpg", url)
     return f"https://static.mercdn.net/item/detail/orig/photos/{m[1]}.jpg" if m else url
 
@@ -86,7 +88,9 @@ def fetch_larger(url: str, referer: str = "") -> bytes:
     big = larger(url)
     if big != url:
         try:
-            return fetch(big, referer)
+            raw = fetch(big, referer)
+            _open(raw)  # one that does not decode is a failure too
+            return raw
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.info("image %s: %s, using the size given", big[:120], type(e).__name__)
     return fetch(url, referer)
@@ -96,10 +100,16 @@ def large_name(name: str) -> str:
     return name.removesuffix(".jpg") + "-l.jpg"
 
 
-def _save(img: Image.Image, path: Path) -> None:
+def full(img_dir: Path, name: str) -> str:
+    """The best copy kept of a photo: its `-l` one when there is one, else itself."""
+    big = large_name(name)
+    return big if (img_dir / big).exists() else name
+
+
+def _save(img: Image.Image, path: Path, quality: int = 85) -> None:
     if not path.exists():
         tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")  # the sweep and a back-fill may race
-        img.save(tmp, "JPEG", quality=85)
+        img.save(tmp, "JPEG", quality=quality)
         tmp.replace(path)
 
 
@@ -115,7 +125,7 @@ def save_large(img: Image.Image, path: Path) -> bool:
         return False
     big = img.copy()
     big.thumbnail((LARGE_SIDE, LARGE_SIDE))
-    _save(big, path)
+    _save(big, path, 95)
     return True
 
 
@@ -139,6 +149,17 @@ def download(url: str, img_dir: Path, referer: str = "") -> tuple[str, str]:
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.warning("image %s: %s", url[:120], type(e).__name__)
         return "", ""
+
+
+def download_main(raw, img_dir: Path) -> tuple[str, str]:
+    """A listing's main photo at its full size, else as its search page shows it, so the cel is never
+    without one to be grouped by. ``raw.img_url`` is left as the address that was used."""
+    if raw.full:
+        got = download(raw.full, img_dir, raw.url)
+        if got[0]:
+            raw.img_url = raw.full
+            return got
+    return download(raw.img_url, img_dir, raw.url)
 
 
 def download_more(url: str, img_dir: Path, referer: str = "", guessed: bool = False) -> str | None:
@@ -185,6 +206,42 @@ def fetch_large(url: str, path: Path, referer: str = "") -> str:
         log.warning("image %s: %s", url[:120], type(e).__name__)
         return "could not fetch"
     return "written" if save_large(img, path) else "source no bigger"
+
+
+def _side(path: Path) -> int:
+    """A stored photo's longest side; 0 when there is no readable file."""
+    try:
+        with Image.open(path) as img:
+            return max(img.size)
+    except OSError:
+        return 0
+
+
+def replace(db, listing: str, url: str, img_dir: Path, referer: str = "") -> str:
+    """Put the photo at `url` in place of a listing's main photo, and of its cel's when that shows the
+    same one, when it is larger; says how it went, in backfill's words. The old file stays."""
+    row = db.one("SELECT image, cel_id FROM listings WHERE id = ?", listing)
+    old = row["image"]
+    try:
+        raw = fetch_larger(url, referer)
+        if max(_open(raw).size) <= _side(img_dir / full(img_dir, old)):
+            return "source no bigger"
+        name, ph = store(raw, img_dir)
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("image %s: %s", url[:120], type(e).__name__)
+        return "could not fetch"
+    with db.tx() as c:
+        c.execute(
+            "UPDATE listings SET image = ?, phash = ?, img_url = ?, recheck = MAX(recheck, ok) WHERE id = ?",
+            (name, ph, url, listing),
+        )
+        c.execute(
+            "UPDATE cels SET image = ?, phash = ? WHERE id = ? AND image = ?",
+            (name, ph, row["cel_id"], old),
+        )
+        # what the model said of the thumbnail: it is asked again, of a photo it can read
+        c.execute("DELETE FROM same WHERE a = ? OR b = ?", (listing, str(row["cel_id"])))
+    return "written"
 
 
 def backfill(db, img_dir: Path, limit: int | None = None, dry_run: bool = False) -> dict[str, int]:

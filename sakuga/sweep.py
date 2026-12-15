@@ -147,7 +147,7 @@ FIRST_FRANCHISES = ("broly", "fma", "eva", "pokemon")
 ALL_SOURCES = (*FIRST_SOURCES, "eBay")
 
 
-MAX_PHOTO_PAGES = 40  # item pages opened per sweep for photos (Yahoo); the rest wait a sweep
+MAX_PHOTO_PAGES = 40  # item pages opened per sweep for photos; the rest wait a sweep
 
 
 def gather_photos(page, db: DB, raws: list[Raw]) -> None:
@@ -182,7 +182,7 @@ def gather_photos(page, db: DB, raws: list[Raw]) -> None:
             todo.append(("", raw))
     pages = 0
     for _, raw in sorted(todo, key=lambda x: x[0]):
-        if raw.source == "Yahoo":
+        if raw.source in ("Yahoo", "Mandarake auction"):
             if pages >= MAX_PHOTO_PAGES:
                 continue
             pages += 1
@@ -205,6 +205,19 @@ def _download_more(raw: Raw, img_dir: Path) -> tuple[list[str], bool]:
         elif name and name not in out:
             out.append(name)
     return out, settled
+
+
+def _full_photo(db: DB, llm: LLM, s: Settings, raw: Raw, old) -> bool:
+    """Swap a stored thumbnail for the item page's full photo. False: it has yet to arrive."""
+    if not raw.full or raw.full == raw.img_url or raw.full == old["img_url"]:
+        return True
+    if not old["image"]:  # the thumbnail came this sweep, for want of it
+        return False
+    got = images.replace(db, raw.id, raw.full, s.img_dir, raw.url)
+    if got == "written":
+        new = db.one("SELECT image, phash FROM listings WHERE id = ?", raw.id)
+        regroup(db, llm, s, raw, old["cel_id"], *new)
+    return got != "could not fetch"
 
 
 def ingest(
@@ -264,14 +277,14 @@ def ingest(
             # From the address stored with the photo: the listing may show another one by now.
             if old["image"] and not old["active"] and old["img_url"] and not large.exists():
                 images.fetch_large(old["img_url"], large, raw.url)
-            if not old["image"] and raw.img_url:  # a photo that failed to download: try again
-                image, ph = images.download(raw.img_url, s.img_dir, referer=raw.url)
+            if not old["image"] and (raw.img_url or raw.full):  # it failed to download: try again
+                image, ph = images.download_main(raw, s.img_dir)
                 if image:
                     db.run(
-                        "UPDATE listings SET image=?, phash=?, img_url=? WHERE id=?",
+                        "UPDATE listings SET image=?, phash=?, img_url=?, recheck=ok WHERE id=?",
                         image,
                         ph,
-                        raw.img_url,  # the address its large copy is fetched from again
+                        raw.img_url,
                         raw.id,
                     )
                     if old["cel_id"]:
@@ -284,6 +297,7 @@ def ingest(
                         regroup(db, llm, s, raw, old["cel_id"], image, ph)
             if old["ok"] and not old["photos_done"] and raw.photos is not None:
                 more, settled = _download_more(raw, s.img_dir)
+                settled = _full_photo(db, llm, s, raw, old) and settled
                 had = json.loads(old["photos"] or "[]")
                 new = [f for f in more if f not in had]
                 # The LLM judged it without these photos: ask again with them (a Cel Club seal).
@@ -314,7 +328,7 @@ def ingest(
         if not c:
             continue
         seen.add(raw.id)
-        image, ph = images.download(raw.img_url, s.img_dir, referer=raw.url)
+        image, ph = images.download_main(raw, s.img_dir)
         more, settled = _download_more(raw, s.img_dir)
         verdict = llm.classify(
             raw.title,
@@ -419,7 +433,7 @@ def ingest(
             t,
             t,
             json.dumps(more),
-            int(settled),  # 0: the rest are fetched again later, and the LLM asked again
+            int(settled and raw.full in ("", raw.img_url)),  # 0: the missing are tried again
             int(
                 bool(more) and not image
             ),  # withheld for want of the main photo: asked once it comes

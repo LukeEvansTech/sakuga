@@ -120,6 +120,10 @@ def migrate(c: sqlite3.Connection) -> None:
     add_column(c, "listings", "recheck", "INTEGER NOT NULL DEFAULT 0")  # new photos: ask again
     add_column(c, "listings", "photos_tried", "TEXT")  # item page last opened for photos
     add_column(c, "listings", "photos_done", "INTEGER NOT NULL DEFAULT 0")  # all photos stored
+    # Mandarake auctions were stored with the list's 200px thumbnail: once, open every lot again
+    if not c.execute("SELECT 1 FROM kv WHERE key = 'mandarake_full_photos'").fetchone():
+        c.execute("UPDATE listings SET photos_done = 0 WHERE source = 'Mandarake auction'")
+        c.execute("INSERT INTO kv (key, value) VALUES ('mandarake_full_photos', 'true')")
     # franchise from a Yahoo category alone: the LLM must agree
     add_column(c, "listings", "hinted", "INTEGER NOT NULL DEFAULT 0")
     # The app's own counters beside the ledger's columns.

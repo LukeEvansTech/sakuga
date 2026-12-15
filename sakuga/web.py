@@ -23,6 +23,7 @@ from fastapi.responses import (
 from fastapi.templating import Jinja2Templates
 from fieldkit import api, design, guard
 from fieldkit import images as fkimages
+from fieldkit import mail as fkmail
 from fieldkit import metrics, pages, runs, scheduler
 from pydantic import BaseModel
 
@@ -31,7 +32,7 @@ from .catalog import site
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
-from .images import large_name
+from .images import full
 
 HERE = Path(__file__).resolve().parent
 SOURCES = ["Yahoo", "Mercari", "Mandarake", "Mandarake auction", "eBay"]
@@ -316,12 +317,6 @@ def mail_vote(db: DB):
     return (lambda fields: settle(fields, False)), (lambda fields: settle(fields, True))
 
 
-def full(img_dir: Path, name: str) -> str:
-    """The file a click on a photo opens: its 1600px `-l` copy when one was kept, else itself."""
-    big = large_name(name)
-    return big if (img_dir / big).exists() else name
-
-
 def cel_detail(db: DB, cel_id: int) -> dict | None:
     """One cel with every sighting's price history and the distinct photos; None if unknown."""
     row = db.one("SELECT * FROM cels WHERE id = ?", cel_id)
@@ -372,6 +367,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
 
     tpl.env.filters.update(yen=yen, gbp=gbp, in_gbp=in_gbp)
     pages.register(tpl.env, "sakuga", TABS, home="/today", tz=s.common.timezone)
+    fkmail.open_page(app, tpl)  # the email's "Open in Sakuga"
     tpl.env.globals.update(
         states=STATES,
         tile_days=tile_days,
