@@ -23,6 +23,8 @@ how to run it; this file holds what the code does not say.
   written after the send (`notify.send`, `mail.send`) returns `sent`, and only on the cels it carried.
 - **A failed search is not an empty one.** `retire()` skips every listing of a site whose search failed
   this sweep, or live cels go dark.
+- **eBay is searched every two hours** (`ebay.due`), by the first sweep from each even hour: another app
+  shares its key's 5,000 calls a day. A sweep without it has no eBay rows in `run_sources`, which is not a failure.
 - **The first sweep is a baseline.** Its cels carry `baseline = 1` and never reach a digest. So does a
   source (`baselined_sources`) or franchise (`baselined_franchises`) added later, until it has read once.
 - **The regular expression finds the franchise; the LLM may only narrow.** `catalog.keep` lets the LLM drop
