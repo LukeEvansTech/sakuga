@@ -70,10 +70,10 @@ FRANCHISES: dict[str, dict[str, Any]] = {
     "vegeta": {
         "label": "Vegeta",
         "name": "Dragon Ball's Vegeta",
-        "jp": ["ベジータ"],
-        "en": ["vegeta"],
-        "buyee": ["ベジータ"],
-        "mercari": ["ベジータ セル画"],
+        "jp": ["ベジータ", "ベジット"],  # Vegito, his fusion with Goku
+        "en": ["vegeta", "vegito", "vegetto"],
+        "buyee": ["ベジータ", "ベジット"],
+        "mercari": ["ベジータ セル画", "ベジット セル画"],
         "ebay": "vegeta",
         "dragonball": True,  # bare セル is Cell, the villain: only セル画 says cel
         "genga": False,

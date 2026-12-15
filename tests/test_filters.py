@@ -101,6 +101,7 @@ def test_new_franchises_on_real_titles():
     assert k("ドラゴンボールZ　孫悟空　セル画と動画　鳥山明　") == ("goku", "cel")
     # a title naming two goes to the first: Broly, then Vegeta, then Goku
     assert k("ドラゴンボール 孫悟空 ベジータ セル画") == ("vegeta", "cel")
+    assert k("ドラゴンボールZ　ベジット　セル画と動画　鳥山明") == ("vegeta", "cel")  # his fusion
     assert k("劇場版 ドラゴンボールZ ブロリー 孫悟空 セル画") == ("broly", "cel")
     assert franchise_of("", "Princess Mononoke Ashitaka cel") == "mononoke"
     assert franchise_of("", "Mononoke Kusuriuri cel") is None  # the 2007 series
