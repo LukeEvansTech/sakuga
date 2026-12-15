@@ -109,7 +109,7 @@ def test_email_alone_delivers_the_digest(mailed, monkeypatch):
     # the app's icon and the photo's thumbnail
     assert len(inline) == 2 and all(len(p.get_content()) < 20_000 for p in inline)
     assert "https://sakuga.example.invalid/today" in html  # a way into the app, new cels or none
-    assert 'class="fk-card"' in html and "prefers-color-scheme: dark" in html  # the shared mail
+    assert 'class="fk-card"' in html and "prefers-color-scheme: light" in html  # the shared mail
     kept = db.all("SELECT title, status FROM fk_notifications")
     assert [(k["title"], k["status"]) for k in kept] == [("Sakuga: 3 new cels (3 Eva)", "sent")]
     row = db.one("SELECT result FROM digests")
