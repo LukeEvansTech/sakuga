@@ -1,5 +1,6 @@
 """The Buyee reader pages through a search and tags a category's listings with its franchise."""
 
+import pytest
 from sakuga import ebay, sources, sweep
 from sakuga.filters import FRANCHISES
 
@@ -48,29 +49,29 @@ def test_category_jobs_and_franchise_job_names():
 
 def test_mandarake_auction_reads_every_page(monkeypatch):
     """Lots past the first page were never read, and kept their thumbnails."""
-    state = {"page": 0, "total": 493, "fail": None}
+    at, totals = [0], {0: 493, 1: 493, 2: 493}
 
     def option(_page, name, _key, value):
-        if name == "doSetSearchListIndex":
-            if value == state["fail"]:
-                raise TimeoutError
-            state["page"] = value
+        at[0] = value if name == "doSetSearchListIndex" else 0
+        if at[0] not in totals:
+            raise TimeoutError
 
     def cards(_page):
-        start = state["page"] * 240
-        return [
-            {"id": str(i), "text": f"[{i}] セル Watch 残り 2日", "img": ""}
-            for i in range(start, min(start + 240, 493))
-        ]
+        ids = range(at[0] * 240, min(at[0] * 240 + 240, 493))
+        return [{"id": str(i), "text": f"[{i}] セル Watch 残り 2日", "img": ""} for i in ids]
 
     monkeypatch.setattr(sources, "_load", lambda *_a: None)
     monkeypatch.setattr(sources, "_auction_option", option)
     monkeypatch.setattr(sources, "_auction_cards", cards)
-    monkeypatch.setattr(sources, "_auction_total", lambda _p: state["total"])
+    monkeypatch.setattr(sources, "_auction_total", lambda _p: totals[at[0]])
     got = sources.mandarake_auction(None)
     assert len({r.id for r in got}) == 493 and got.complete
-    state.update(page=0, total=494)  # one slipped between pages: nothing may retire on this read
+    totals[2] = 492  # one ended mid-read, so one may have been skipped: nothing may retire
     assert not sources.mandarake_auction(None).complete
-    state.update(page=0, total=493, fail=2)  # what was read before a failed page is kept
+    totals[1] = 480  # the last page emptied mid-read: it is not asked for
     got = sources.mandarake_auction(None)
     assert len(got) == 480 and not got.complete
+    totals[1] = 493
+    del totals[2]  # a page that fails is a failed search, never a short one
+    with pytest.raises(TimeoutError):
+        sources.mandarake_auction(None)

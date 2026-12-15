@@ -14,15 +14,12 @@ All four work from headless Chromium outside Japan (checked 2026-11-05):
 from __future__ import annotations
 
 import datetime as dt
-import logging
 import re
 import urllib.parse
 from dataclasses import dataclass, field
 from typing import Callable
 
 from .filters import FRANCHISES, gbp_of, yen_of
-
-log = logging.getLogger(__name__)
 
 UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -275,21 +272,20 @@ def mandarake_auction(page) -> list[Raw]:
         "https://ekizo.mandarake.co.jp/auction/item/itemsListJa.html?category=anime_cel",
         "a[id^=goItemInfo]",
     )
+    # A page that fails fails the search: it is retried, and nothing retires on it.
+    _auction_option(page, "doSetListCount", "listCount", PAGE_CAP)
+    total = _auction_total(page)
     found: dict[str, dict] = {}
     whole = False
-    try:
-        _auction_option(page, "doSetListCount", "listCount", PAGE_CAP)
-        for n in range(1, AUCTION_PAGES + 1):
-            found |= {r["id"]: r for r in _auction_cards(page)}
-            # a lot that ends mid-read shifts the rest up a page: only a full count is a whole read
-            whole = len(found) >= _auction_total(page)
-            if whole or n == AUCTION_PAGES:
-                break
-            _auction_option(page, "doSetSearchListIndex", "searchListIndex", n)
-    except Exception as e:  # pylint: disable=broad-exception-caught
-        # what was read still counts, but is not the whole section
-        log.warning("Mandarake auction stopped at %d lots: %s", len(found), type(e).__name__)
-    rows = list((found or {r["id"]: r for r in _auction_cards(page)}).values())
+    for n in range(1, AUCTION_PAGES + 1):
+        found |= {r["id"]: r for r in _auction_cards(page)}
+        # a lot that ends mid-read moves the rest up, past a page already read, and lowers the total
+        held = _auction_total(page)
+        whole = len(found) >= total == held
+        if n * PAGE_CAP >= held or n == AUCTION_PAGES:
+            break
+        _auction_option(page, "doSetSearchListIndex", "searchListIndex", n)
+    rows = list(found.values())
     if not rows:
         raise RuntimeError("no Mandarake auction lots")
     out = Results()
