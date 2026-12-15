@@ -44,3 +44,33 @@ def test_category_jobs_and_franchise_job_names():
         assert sources.job_names(key) <= names
     assert "ebay:cowboy bebop cell:1529" in sweep.franchise_jobs("bebop")
     assert sweep.franchise_jobs("bebop") & {n for n, _, _ in ebay.jobs(ebay.Client("i", "s"))}
+
+
+def test_mandarake_auction_reads_every_page(monkeypatch):
+    """Lots past the first page were never read, and kept their thumbnails."""
+    state = {"page": 0, "total": 493, "fail": None}
+
+    def option(_page, name, _key, value):
+        if name == "doSetSearchListIndex":
+            if value == state["fail"]:
+                raise TimeoutError
+            state["page"] = value
+
+    def cards(_page):
+        start = state["page"] * 240
+        return [
+            {"id": str(i), "text": f"[{i}] セル Watch 残り 2日", "img": ""}
+            for i in range(start, min(start + 240, 493))
+        ]
+
+    monkeypatch.setattr(sources, "_load", lambda *_a: None)
+    monkeypatch.setattr(sources, "_auction_option", option)
+    monkeypatch.setattr(sources, "_auction_cards", cards)
+    monkeypatch.setattr(sources, "_auction_total", lambda _p: state["total"])
+    got = sources.mandarake_auction(None)
+    assert len({r.id for r in got}) == 493 and got.complete
+    state.update(page=0, total=494)  # one slipped between pages: nothing may retire on this read
+    assert not sources.mandarake_auction(None).complete
+    state.update(page=0, total=493, fail=2)  # what was read before a failed page is kept
+    got = sources.mandarake_auction(None)
+    assert len(got) == 480 and not got.complete
