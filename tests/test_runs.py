@@ -272,9 +272,14 @@ def test_a_crashed_sweep_says_so_in_an_alert(env, monkeypatch):
     def crash(*_a, **_k):
         raise RuntimeError("the address of a source")
 
+    def send(_u, *a, **_k):
+        assert db.one("SELECT status FROM runs ORDER BY id DESC LIMIT 1")["status"] == "running"
+        sent.append(a)  # before the write that closes the run, which a full disk would fail
+        return "sent"
+
     sent = []
     monkeypatch.setattr(sweep, "ingest", crash)
-    monkeypatch.setattr(sweep.notify, "send", lambda _u, *a, **_k: sent.append(a) or "sent")
+    monkeypatch.setattr(sweep.notify, "send", send)
     rid = sweep.run(db, s, llm=LLM("", "", "claude"))
     assert db.one("SELECT status FROM runs WHERE id = ?", rid)["status"] == "failed"
     assert [(t, b, btn) for t, b, _link, btn in sent] == [
@@ -283,3 +288,35 @@ def test_a_crashed_sweep_says_so_in_an_alert(env, monkeypatch):
     sent.clear()
     sweep.run(db, s, notify_on=False, llm=LLM("", "", "claude"))
     assert not sent
+
+
+def test_a_sweep_that_read_nothing_says_so_once(env, monkeypatch):
+    s, db = env
+    works = False
+
+    def collect(_s, db, run_id, _check=None):
+        err = None if works else "TimeoutError: https://example.invalid/secret"
+        for name in ("a", "b"):
+            runs.source(db, run_id, name, count=1 if works else None, error=err)
+        return [], set() if works else set(sweep.ALL_SOURCES), set(), {}
+
+    sent = []
+    monkeypatch.setattr(sweep, "collect", collect)
+    monkeypatch.setattr(sweep, "to_check", lambda db: [])
+    monkeypatch.setattr(sweep.notify, "send", lambda _u, *a, **_k: sent.append(a[:2]) or "sent")
+
+    def run(notify_on=True):
+        sent.clear()
+        rid = sweep.run(db, s, notify_on=notify_on, llm=LLM("", "", "claude"))
+        return db.one("SELECT status FROM runs WHERE id = ?", rid)["status"], len(sent)
+
+    assert run(notify_on=False) == ("failed", 0)  # told to be quiet
+    assert run() == ("failed", 1)
+    title, body = sent[0]
+    assert title == "Problem: the sweep failed"
+    assert "none of the 2 searches worked" in body and "example.invalid" not in body
+    assert run() == ("failed", 0)  # said already
+    works = True
+    assert run(notify_on=False) == ("success", 0)  # a good sweep clears it, quiet or not
+    works = False
+    assert run() == ("failed", 1)
