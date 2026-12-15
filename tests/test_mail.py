@@ -246,3 +246,12 @@ def test_the_emails_button_opens_today_in_the_app_or_on_the_page(mailed):
     assert web.get(path).headers["location"] == "/today"
     phone = web.get(path, headers={"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2)"})
     assert phone.headers["location"] == "sakuga://open?path=today"
+
+
+def test_failed_searches_are_counted_per_site():
+    failed = [("ebay:pokemon cel:1529", 1), ("ebay:broly cel:1529", 2)]
+    failed += [("buyee:ブロリー セル画", 1), ("buyee-cat:goku", 1), ("mandarake-shop", 1)]
+    g = {"runs": 17, "bad_runs": 1, "failed_sources": failed}
+    assert mail.health_text(g) == (
+        "17 sweeps ran, 1 failed or cut off; searches that failed: eBay 3, Buyee 2, Mandarake 1."
+    )
