@@ -9,7 +9,7 @@ on the Catalogue page, however long it has been listed.
 
 ```text
 sweep (every 30 min) ─▶ Buyee / Mercari / Mandarake shop + auctions (headless Chromium)
-                     ─▶ eBay through the Browse API (UK marketplace, prices in pounds), when keys are set
+                     ─▶ eBay through the Browse API (UK marketplace, prices in pounds), every two hours when keys are set
                      ─▶ regular expression first pass (franchise from the title, prints and goods dropped)
                      ─▶ photo saved + perceptual hash
                      ─▶ LLM reads title + up to 3 photos: which show, cel / genga / print / Cel Club, English title

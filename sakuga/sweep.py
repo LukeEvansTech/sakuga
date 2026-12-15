@@ -32,13 +32,15 @@ def now() -> str:
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def search_jobs(s: Settings) -> list:
-    """Every search this sweep runs: the browser sites, and eBay when its keys are set."""
+def search_jobs(s: Settings, client: ebay.Client | None = None) -> list:
+    """Every search there is: the browser sites, and eBay when its keys are set."""
     if not (s.ebay_client_id and s.ebay_client_secret):
         return jobs()
-    return jobs() + ebay.jobs(
-        ebay.Client(s.ebay_client_id, s.ebay_client_secret, s.ebay_marketplace)
-    )
+    return jobs() + ebay.jobs(client or ebay_client(s))
+
+
+def ebay_client(s: Settings) -> ebay.Client:
+    return ebay.Client(s.ebay_client_id, s.ebay_client_secret, s.ebay_marketplace)
 
 
 def franchise_jobs(key: str) -> set[str]:
@@ -57,6 +59,8 @@ def collect(
     failed: set[str] = set()
     partial: set[str] = set()
     checked: dict[str, bool | None] = {}
+    client = ebay_client(s)
+    todo = search_jobs(s, client) if ebay.due(db, run_id, s.common.timezone) else jobs()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=s.headless)
         try:
@@ -64,7 +68,7 @@ def collect(
                 locale="ja-JP", user_agent=UA, viewport={"width": 1366, "height": 900}
             )
             page = ctx.new_page()
-            for name, family, fn in search_jobs(s):
+            for name, family, fn in todo:
                 started, got, err = time.monotonic(), None, ""
                 for attempt in range(1, s.tries + 1):
                     try:
@@ -92,6 +96,7 @@ def collect(
                     seconds=time.monotonic() - started,
                     partial=got is not None and not getattr(got, "complete", True),
                 )
+            log.info("sweep %d: %d eBay calls", run_id, client.calls)
             gather_photos(page, db, raws)
             for url in check or []:
                 try:
@@ -817,10 +822,8 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
         run_id = runs.start(db, trigger)
         model.taste = votes.taste(db, TASTE)  # what he rated good and bad, for the model's "liked"
         raws, failed, partial, checked = collect(s, db, run_id, to_check(db))
-        row = db.one(
-            "SELECT COUNT(*) n FROM run_sources WHERE run_id = ? AND count IS NOT NULL", run_id
-        )
-        ok_jobs = row["n"] if row else 0
+        tried = db.all("SELECT name, count, partial FROM run_sources WHERE run_id = ?", run_id)
+        read_ok = {r["name"] for r in tried if r["count"] is not None}
         rate = yen_per_gbp(raws, db.get("yen_per_gbp", None))
         if rate:
             db.put("yen_per_gbp", rate)
@@ -841,33 +844,22 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
         recheck_wrong_show(db)
         backfill(db, model, s)
         reconcile_hidden(db)
-        # A source not searched at all this sweep (eBay without keys) proves nothing about its listings.
-        unsearched = set(ALL_SOURCES) - families
+        # A source not searched this sweep (eBay most times) proves nothing about its listings.
+        names = {r["name"] for r in tried}
+        unsearched = set(ALL_SOURCES) - {fam for name, fam, _ in search_jobs(s) if name in names}
         retire(db, got["seen"], failed | unsearched, partial, checked)
         if pruned := images.prune_large(db, s.img_dir):
             log.info("deleted the large copy of %d photos of cels long gone", pruned)
         alerts = instant(db, s) if notify_on else []
-        if baseline and ok_jobs:
+        if baseline and read_ok:
             db.put("baselined", True)
         # As the whole catalogue always has: a source is baselined by its first sweep with any read.
-        read_ok = {
-            r["name"]
-            for r in db.all(
-                "SELECT name FROM run_sources WHERE run_id = ? AND count IS NOT NULL", run_id
-            )
-        }
         done = {family for name, family, _ in search_jobs(s) if name in read_ok} & quiet
         if done or db.get("baselined_sources", None) is None:
             db.put("baselined_sources", sorted(set(known) | done))
         # Only whole reads count: a search stopped at its page cap left listings unseen.
-        whole = {
-            r["name"]
-            for r in db.all(
-                "SELECT name FROM run_sources WHERE run_id = ? AND count IS NOT NULL AND partial = 0",
-                run_id,
-            )
-        }
-        names = {name for name, _, _ in search_jobs(s)}
+        whole = {r["name"] for r in tried if r["count"] is not None and not r["partial"]}
+        names = {name for name, _, _ in search_jobs(s)}  # eBay's too, searched this time or not
         # Mandarake's two lists hold every franchise's cels and often stop at their cap, so for them
         # a read is enough: requiring a whole one would keep a new franchise quiet for good.
         # Reads add up across sweeps while any franchise is quiet: one failing search a sweep is enough.

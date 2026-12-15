@@ -3,18 +3,23 @@
 Searched on the UK marketplace, so every price comes back in pounds (converted for sellers
 abroad). eBay's search for a franchise and "cel" spreads over many categories; the cels sit in
 Animation Art (1529) and Other Animation Merchandise (69528), and a search takes one category,
-so each search runs in each of the two (48 searches a sweep).
+so each search runs in each of the two (48 searches, in one sweep every two hours: see ``due``).
 """
 
 from __future__ import annotations
 
 import base64
+import datetime as dt
 import json
 import re
 import time
 import urllib.parse
 import urllib.request
+from zoneinfo import ZoneInfo
 
+from fieldkit import runs
+
+from .db import DB
 from .filters import FRANCHISES
 from .sources import MORE_PHOTOS, Raw, Results
 
@@ -35,12 +40,28 @@ LIMIT = 200  # the most one page holds
 MAX_PAGES = 5  # every search here fitted one page on 2026-11-05; more than 1,000 is a partial read
 # Without this filter the Browse API returns Buy It Now listings only (checked 2026-11-05).
 BUYING = "buyingOptions:{AUCTION|FIXED_PRICE}"
+HOURS = 2  # the key allows 5,000 calls a day and another app uses it too
+
+
+def due(db: DB, run_id: int, timezone: str) -> bool:
+    """Whether this sweep searches eBay: the first one since the last even hour does. A sweep cut
+    off by a restart may not have stored what it read, so the next one searches again."""
+    row = db.one("SELECT started FROM runs WHERE id = ?", run_id)
+    t = runs.parse(row["started"]).astimezone(ZoneInfo(timezone))
+    slot = t.replace(hour=t.hour - t.hour % HOURS, minute=0, second=0, microsecond=0)
+    return not db.one(
+        "SELECT 1 FROM runs r JOIN run_sources s ON s.run_id = r.id WHERE r.id != ?"
+        " AND s.name LIKE 'ebay:%' AND r.status != 'interrupted' AND r.started >= ? LIMIT 1",
+        run_id,
+        slot.astimezone(dt.timezone.utc).strftime(runs.FORMAT),
+    )
 
 
 class Client:
     def __init__(self, client_id: str, secret: str, marketplace: str = "EBAY_GB"):
         self.client_id, self.secret, self.marketplace = client_id, secret, marketplace
         self._token, self._expires = "", 0.0
+        self.calls = 0  # searches asked for, refused ones and retries included
 
     def _get_token(self) -> str:
         if self._token and time.time() < self._expires - 300:
@@ -78,6 +99,7 @@ class Client:
                 "X-EBAY-C-MARKETPLACE-ID": self.marketplace,
             },
         )
+        self.calls += 1
         with urllib.request.urlopen(req, timeout=60) as r:  # nosec B310: fixed eBay endpoint
             return json.load(r)
 
