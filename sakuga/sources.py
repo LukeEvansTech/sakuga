@@ -312,7 +312,9 @@ MORE_PHOTOS = 2  # photos beyond the main one that the LLM sees: a Cel Club seal
 
 def more_photos(page, raw: Raw) -> list[str] | None:
     """URLs of the listing's photos after the main one (at most MORE_PHOTOS), or None when the item
-    page did not say. Mandarake answers [] (its main photo only)."""
+    page did not say. The Mandarake shop answers [] (its main photo only). A Mandarake auction's list
+    shows 200px thumbnails under numbers of their own: its lot page names the full photos, so
+    ``raw.img_url`` is set to the first of them."""
     if raw.source == "eBay":
         return raw.photos  # in the search results already
     if raw.source == "Mercari":
@@ -330,6 +332,14 @@ def more_photos(page, raw: Raw) -> list[str] | None:
         urls = page.eval_on_selector_all("a.js-smartPhoto", "els => els.map(a => a.href)")
         seen = list(dict.fromkeys(u for u in urls if u))
         return seen[1 : 1 + MORE_PHOTOS]  # the first is the main photo
+    if raw.source == "Mandarake auction":
+        page.goto(raw.url, wait_until="domcontentloaded", timeout=60000)
+        urls = page.eval_on_selector_all("#itemImageUrlItems img", "els => els.map(i => i.src)")
+        seen = list(dict.fromkeys(u for u in urls if u))
+        if not seen:
+            return None
+        raw.img_url = seen[0]
+        return seen[1 : 1 + MORE_PHOTOS]
     return []
 
 

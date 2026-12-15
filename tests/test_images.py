@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sakuga import images, sweep
 from sakuga.__main__ import main
+from sakuga.db import DB
 from sakuga.llm import LLM
 from sakuga.sources import Raw
 from sakuga.web import create_app
@@ -42,6 +43,14 @@ def jpeg(w, h, colour=(200, 40, 40)):
         (
             "https://img.mandarake.co.jp/aucimg/9/3/6/5/0002869365.jpeg",
             "https://img.mandarake.co.jp/aucimg/9/3/6/5/0002869365.jpeg",
+        ),
+        (
+            "https://img.mandarake.co.jp/webshopimg/01/00/544/0100563544/s_01005635447.jpg",
+            "https://img.mandarake.co.jp/webshopimg/01/00/544/0100563544/01005635447.jpg",
+        ),
+        (
+            "https://assets.mercari-shops-static.com/-/small/plain/2JYS.jpg@webp",
+            "https://assets.mercari-shops-static.com/-/large/plain/2JYS.jpg@webp",
         ),
         ("https://example.invalid/s-l225.jpg", "https://example.invalid/s-l225.jpg"),
     ],
@@ -132,7 +141,7 @@ def test_the_cel_page_opens_the_larger_copy(env):
 
 def test_backfill_writes_only_large_files_and_runs_twice(env, monkeypatch):
     s, db = env
-    old = images.store(jpeg(225, 225), s.img_dir)[0]
+    old = images.store(jpeg(640, 640), s.img_dir)[0]
     small = images.store(jpeg(240, 240, (0, 90, 0)), s.img_dir)[0]
     db.run("UPDATE listings SET image = ?, img_url = ? WHERE id = 'yahoo:a1'", old, EBAY)
     db.run("UPDATE listings SET image = ?, img_url = ? WHERE id = 'mercari:m3'", small, MERC)
@@ -208,3 +217,65 @@ def test_a_listing_back_for_sale_gets_its_large_copy_again(env, monkeypatch):
 def test_the_pictures_command_prints_its_counts(capsys):
     assert main(["pictures", "--dry-run"]) == 0
     assert "written: 0" in capsys.readouterr().out
+
+
+def test_a_stored_thumbnail_is_replaced_by_a_larger_source_only(env, monkeypatch):
+    s, db = env
+    old = images.store(jpeg(225, 225), s.img_dir)[0]
+    db.run("UPDATE listings SET image = '', active = 0")
+    db.run(
+        "UPDATE listings SET image = ?, img_url = ?, active = 1 WHERE id = 'yahoo:a1'", old, EBAY
+    )
+    db.run("UPDATE cels SET image = ? WHERE id = 1", old)
+    fake_fetch(monkeypatch, {EBAY_BIG: http(404), EBAY: jpeg(200, 200)})
+    assert (
+        images.backfill(db, s.img_dir)["source no bigger"] == 1
+    )  # never swapped for a smaller one
+    fake_fetch(monkeypatch, {EBAY_BIG: jpeg(500, 400)})
+    assert images.backfill(db, s.img_dir)["written"] == 1
+    new = db.one("SELECT image FROM listings WHERE id = 'yahoo:a1'")["image"]
+    assert new != old and db.one("SELECT image FROM cels WHERE id = 1")["image"] == new
+    assert Image.open(s.img_dir / new).size == (500, 400) and (s.img_dir / old).exists()
+
+
+class _Lot:  # pylint: disable=too-few-public-methods
+    """A Mandarake lot page: `urls` is its gallery."""
+
+    def __init__(self, urls):
+        self.urls = urls
+
+    def goto(self, *_a, **_k):
+        pass
+
+    def eval_on_selector_all(self, *_a):
+        return self.urls
+
+
+def test_a_mandarake_lot_is_shown_by_its_full_photo_not_the_lists_thumbnail(env, monkeypatch):
+    s, db = env
+    thumb = images.store(jpeg(200, 158), s.img_dir)[0]
+    db.run(
+        "UPDATE listings SET source = 'Mandarake auction', image = ?, img_url = 'thumb', photos = '[]',"
+        " photos_done = 1, first_seen = '2026-12-15 06:15:12' WHERE id = 'yahoo:a1'",
+        thumb,
+    )
+    db.run("UPDATE cels SET image = ? WHERE id = 1", thumb)
+
+    def lot():
+        return Raw("yahoo:a1", "Mandarake auction", "セル画", "https://x.invalid", "thumb")
+
+    again = DB(s.common.db_path)  # the next start sends it back to its lot page
+    raw = lot()
+    sweep.gather_photos(_Lot([]), again, [raw])
+    assert raw.photos is None and raw.img_url == "thumb"  # the page said nothing: tried again
+    raw = lot()
+    sweep.gather_photos(_Lot(["full", "back"]), again, [raw])
+    assert (raw.img_url, raw.photos) == ("full", ["back"])
+    fake_fetch(monkeypatch, {"full": jpeg(1200, 950), "back": jpeg(1200, 900, (0, 0, 9))})
+    sweep.ingest(again, s, LLM("", "", "claude"), [raw], 200.0, False)
+    row = again.one("SELECT image, img_url, photos_done FROM listings WHERE id = 'yahoo:a1'")
+    assert row["img_url"] == "full" and row["photos_done"] == 1
+    assert Image.open(s.img_dir / images.large_name(row["image"])).size == (1200, 950)
+    assert again.one("SELECT image FROM cels WHERE id = 1")["image"] == row["image"]
+    DB(s.common.db_path)  # a later start leaves it done
+    assert again.one("SELECT photos_done d FROM listings WHERE id = 'yahoo:a1'")["d"] == 1

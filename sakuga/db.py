@@ -120,6 +120,11 @@ def migrate(c: sqlite3.Connection) -> None:
     add_column(c, "listings", "recheck", "INTEGER NOT NULL DEFAULT 0")  # new photos: ask again
     add_column(c, "listings", "photos_tried", "TEXT")  # item page last opened for photos
     add_column(c, "listings", "photos_done", "INTEGER NOT NULL DEFAULT 0")  # all photos stored
+    # Mandarake auctions stored before 2026-12-16 hold the list's 200px thumbnail: open each lot once
+    c.execute(
+        "UPDATE listings SET photos_done = 0 WHERE source = 'Mandarake auction' AND photos_done = 1"
+        " AND photos_tried IS NULL AND first_seen < '2026-12-16'"
+    )
     # franchise from a Yahoo category alone: the LLM must agree
     add_column(c, "listings", "hinted", "INTEGER NOT NULL DEFAULT 0")
     # The app's own counters beside the ledger's columns.

@@ -5,7 +5,7 @@
   {% if not g.runs or g.bad_runs %}{{ m.note(d, health, "bad") }}{% endif %}
   {% for cel in g.cels %}
     {{ m.item(d, (cel.title or '') | trim or cel.code, link('/cel/' ~ cel.id), src(cel.image), price(cel), facts(cel), "Open cel",
-              status="GAINAX limited" if cel.gainax else "", tone="warn", choices=cel.rate or [], places=cel.places) }}
+              status="GAINAX limited" if cel.gainax else "", tone="warn", big=true, places=cel.places) }}
   {% endfor %}
   {{ m.end(d, coverage, link("/today"), "Open Sakuga") }}
 {% endcall %}

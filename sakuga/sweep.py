@@ -147,7 +147,8 @@ FIRST_FRANCHISES = ("broly", "fma", "eva", "pokemon")
 ALL_SOURCES = (*FIRST_SOURCES, "eBay")
 
 
-MAX_PHOTO_PAGES = 40  # item pages opened per sweep for photos (Yahoo); the rest wait a sweep
+MAX_PHOTO_PAGES = 40  # item pages opened per sweep for photos; the rest wait a sweep
+PHOTO_PAGES = {"Yahoo", "Mandarake auction"}  # whose photos are named on the item page only
 
 
 def gather_photos(page, db: DB, raws: list[Raw]) -> None:
@@ -182,7 +183,7 @@ def gather_photos(page, db: DB, raws: list[Raw]) -> None:
             todo.append(("", raw))
     pages = 0
     for _, raw in sorted(todo, key=lambda x: x[0]):
-        if raw.source == "Yahoo":
+        if raw.source in PHOTO_PAGES:
             if pages >= MAX_PHOTO_PAGES:
                 continue
             pages += 1
@@ -284,6 +285,14 @@ def ingest(
                         regroup(db, llm, s, raw, old["cel_id"], image, ph)
             if old["ok"] and not old["photos_done"] and raw.photos is not None:
                 more, settled = _download_more(raw, s.img_dir)
+                if (
+                    raw.source == "Mandarake auction"
+                    and old["image"]
+                    and raw.img_url != old["img_url"]
+                ):
+                    # stored as the list's thumbnail: its lot page has now named the full photo
+                    got = images.replace(db, old["image"], raw.img_url, s.img_dir, raw.url)
+                    settled = settled and got != "could not fetch"
                 had = json.loads(old["photos"] or "[]")
                 new = [f for f in more if f not in had]
                 # The LLM judged it without these photos: ask again with them (a Cel Club seal).

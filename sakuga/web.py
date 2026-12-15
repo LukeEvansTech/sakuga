@@ -31,7 +31,7 @@ from .catalog import site
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
-from .images import large_name
+from .images import full
 
 HERE = Path(__file__).resolve().parent
 SOURCES = ["Yahoo", "Mercari", "Mandarake", "Mandarake auction", "eBay"]
@@ -314,12 +314,6 @@ def mail_vote(db: DB):
         return "Rating removed", f"{name} is unrated again.", there
 
     return (lambda fields: settle(fields, False)), (lambda fields: settle(fields, True))
-
-
-def full(img_dir: Path, name: str) -> str:
-    """The file a click on a photo opens: its 1600px `-l` copy when one was kept, else itself."""
-    big = large_name(name)
-    return big if (img_dir / big).exists() else name
 
 
 def cel_detail(db: DB, cel_id: int) -> dict | None:

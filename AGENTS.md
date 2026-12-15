@@ -29,9 +29,12 @@ how to run it; this file holds what the code does not say.
   another show, a print or a reproduction, never add a franchise. Yahoo titles are padded with other shows'
   names, so a title's franchise stands only when the LLM names it too (`catalog.wrong_show`; Dragon Ball's
   the series counts, not the character: any Dragon Ball cel stands under broly, vegeta or goku). A Yahoo category's hint (`hinted`) needs the same.
-- **A verdict has one write.** Good or Bad on a cel goes through `votes.put` from the page, the email's signed
-  link and the phone, with a version (`vote_rev`) for the phone's stale check and the email's Undo. A cel rated
+- **A verdict has one write.** Good or Bad on a cel goes through `votes.put` from the page, the phone and the
+  signed links of emails sent before 2026-12-16 (new ones carry none), with a version (`vote_rev`) for the phone's stale check and the email's Undo. A cel rated
   bad leaves Today and the catalogue's For sale and No longer for sale; it is never deleted.
+- **Keep the best photo a site has.** A search page shows thumbnails: `images.larger` maps an address to its full
+  size, and a Mandarake auction's full photos are named only on its lot page (`sources.more_photos`). A new
+  source needs the same check: compare the stored size with what its item page shows.
 - **Taste ranks, it never hides.** Once cels are rated, the model is told the latest of each (`votes.taste`) and adds
   `liked` 0 to 3 to a new listing's verdict. It orders the email and the catalogue's match sort only: `catalog.keep`
   does not read it. A cel rated bad before its digest is left out of the email and the push.
