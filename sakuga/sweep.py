@@ -77,6 +77,8 @@ def collect(
                     except Exception as e:  # pylint: disable=broad-exception-caught
                         err = f"{type(e).__name__}: {str(e)[:200]}"
                         log.warning("%s attempt %d failed: %s", name, attempt, err)
+                        if family == "eBay" and client.refused:
+                            break
                         if page.is_closed():
                             page = ctx.new_page()
                         time.sleep(5)
@@ -876,7 +878,10 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
             round(model.usage.cost, 4),
             run_id,
         )
-        status = runs.finish(db, run_id, alerts="; ".join(alerts))
+        # The alert's words: a search's own error can quote an address.
+        why = None if read_ok else f"none of the {len(tried)} searches worked"
+        told, sent = s.common if notify_on else None, "; ".join(alerts)
+        status = runs.finish(db, run_id, alerts=sent, error=why, common=told, noun="sweep")
         log.info(
             "sweep %d %s: %d listings, %d kept, %d new cels, %d LLM calls",
             run_id,
@@ -888,9 +893,10 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
         )
     except Exception as e:  # pylint: disable=broad-exception-caught
         log.exception("sweep %d crashed", run_id)
-        runs.finish(db, run_id, status="failed", error=f"{type(e).__name__}: {e}"[:500])
-        if notify_on:
+        if notify_on:  # before the write below, which a full disk would fail
             log.info("crash alert: %s", notify.crashed(db, s.common, e))  # its type, never its text
+        why = f"{type(e).__name__}: {e}"[:500]
+        runs.finish(db, run_id, status="failed", error=why, noun="sweep")
     return run_id
 
 
