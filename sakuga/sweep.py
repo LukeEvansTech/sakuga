@@ -77,6 +77,8 @@ def collect(
                     except Exception as e:  # pylint: disable=broad-exception-caught
                         err = f"{type(e).__name__}: {str(e)[:200]}"
                         log.warning("%s attempt %d failed: %s", name, attempt, err)
+                        if family == "eBay" and client.refused:
+                            break
                         if page.is_closed():
                             page = ctx.new_page()
                         time.sleep(5)

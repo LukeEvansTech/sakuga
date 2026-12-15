@@ -13,6 +13,7 @@ import datetime as dt
 import json
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from zoneinfo import ZoneInfo
@@ -62,6 +63,7 @@ class Client:
         self.client_id, self.secret, self.marketplace = client_id, secret, marketplace
         self._token, self._expires = "", 0.0
         self.calls = 0  # searches asked for, refused ones and retries included
+        self.refused = False  # eBay answered 429: the day's allowance is used up, so ask no more
 
     def _get_token(self) -> str:
         if self._token and time.time() < self._expires - 300:
@@ -87,21 +89,27 @@ class Client:
 
     def search(self, q: str, category: str, next_url: str = "") -> dict:
         """One page: the first for q in category, or the page at the previous response's next link."""
+        if self.refused:
+            raise RuntimeError("not asked: eBay refused an earlier search (429)")
         url = next_url or f"{API}/buy/browse/v1/item_summary/search?" + urllib.parse.urlencode(
             {"q": q, "category_ids": category, "limit": LIMIT, "filter": BUYING}
         )
         if not url.startswith(f"{API}/"):
             raise ValueError("next link outside the eBay API")
-        req = urllib.request.Request(
-            url,
-            headers={
-                "Authorization": f"Bearer {self._get_token()}",
-                "X-EBAY-C-MARKETPLACE-ID": self.marketplace,
-            },
-        )
-        self.calls += 1
-        with urllib.request.urlopen(req, timeout=60) as r:  # nosec B310: fixed eBay endpoint
-            return json.load(r)
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "Authorization": f"Bearer {self._get_token()}",
+                    "X-EBAY-C-MARKETPLACE-ID": self.marketplace,
+                },
+            )
+            self.calls += 1
+            with urllib.request.urlopen(req, timeout=60) as r:  # nosec B310: fixed eBay endpoint
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            self.refused = e.code == 429
+            raise
 
 
 def _gbp(price: dict | None) -> float | None:
