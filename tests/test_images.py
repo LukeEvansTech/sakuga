@@ -264,6 +264,7 @@ def test_a_mandarake_lot_is_shown_by_its_full_photo_not_the_lists_thumbnail(env,
     def lot():
         return Raw("yahoo:a1", "Mandarake auction", "セル画", "https://x.invalid", "thumb")
 
+    db.run("DELETE FROM kv WHERE key = 'mandarake_full_photos'")  # as the release before left it
     again = DB(s.common.db_path)  # the next start sends it back to its lot page
     raw = lot()
     sweep.gather_photos(_Lot([]), again, [raw])
@@ -279,3 +280,32 @@ def test_a_mandarake_lot_is_shown_by_its_full_photo_not_the_lists_thumbnail(env,
     assert again.one("SELECT image FROM cels WHERE id = 1")["image"] == row["image"]
     DB(s.common.db_path)  # a later start leaves it done
     assert again.one("SELECT photos_done d FROM listings WHERE id = 'yahoo:a1'")["d"] == 1
+
+
+def test_a_lots_full_photo_is_tried_until_it_comes_then_groups_the_cel(env, monkeypatch):
+    s, db = env
+    full, seal = jpeg(1200, 950), jpeg(900, 900, (0, 0, 9))
+    name, ph = images.store(full, s.img_dir)
+    db.run("UPDATE cels SET image = ?, phash = ? WHERE id = 1", name, ph)  # the same cel, known
+
+    def lot(url="full"):
+        raw = Raw(
+            "ekizo:9", "Mandarake auction", "エヴァンゲリオン セル画", "https://x.invalid", url
+        )
+        raw.yen, raw.auction, raw.photos = 9000, True, ["seal"] if url == "full" else None
+        return raw
+
+    def sweep_once(raw):
+        sweep.ingest(db, s, LLM("", "", "claude"), [raw], 200.0, False)
+        return db.one("SELECT image, photos_done, cel_id FROM listings WHERE id = 'ekizo:9'")
+
+    fake_fetch(monkeypatch, {"full": http(500), "seal": seal, "thumb": jpeg(200, 60, (9, 90, 9))})
+    row = sweep_once(lot())
+    assert (row["image"], row["photos_done"]) == ("", 0)  # the lot page is opened again
+    row = sweep_once(lot("thumb"))  # its page did not answer: the thumbnail, for now
+    assert row["image"] and row["photos_done"] == 0 and row["cel_id"] != 1
+    row = sweep_once(lot())
+    assert row["photos_done"] == 0  # still failing
+    fake_fetch(monkeypatch, {"full": full, "seal": seal})
+    row = sweep_once(lot())
+    assert (row["image"], row["photos_done"], row["cel_id"]) == (name, 1, 1)  # joined the known cel

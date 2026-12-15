@@ -148,7 +148,6 @@ ALL_SOURCES = (*FIRST_SOURCES, "eBay")
 
 
 MAX_PHOTO_PAGES = 40  # item pages opened per sweep for photos; the rest wait a sweep
-PHOTO_PAGES = {"Yahoo", "Mandarake auction"}  # whose photos are named on the item page only
 
 
 def gather_photos(page, db: DB, raws: list[Raw]) -> None:
@@ -183,7 +182,7 @@ def gather_photos(page, db: DB, raws: list[Raw]) -> None:
             todo.append(("", raw))
     pages = 0
     for _, raw in sorted(todo, key=lambda x: x[0]):
-        if raw.source in PHOTO_PAGES:
+        if raw.source in ("Yahoo", "Mandarake auction"):
             if pages >= MAX_PHOTO_PAGES:
                 continue
             pages += 1
@@ -206,6 +205,18 @@ def _download_more(raw: Raw, img_dir: Path) -> tuple[list[str], bool]:
         elif name and name not in out:
             out.append(name)
     return out, settled
+
+
+def _full_photo(db: DB, llm: LLM, s: Settings, raw: Raw, old) -> bool:
+    """A lot stored as the list's thumbnail takes its lot page's full photo, and is grouped by it.
+    False while that has yet to arrive: the page is opened again."""
+    if old["image"] and raw.img_url != old["img_url"]:
+        if images.replace(db, raw.id, raw.img_url, s.img_dir, raw.url) == "could not fetch":
+            return False
+        if old["cel_id"]:
+            new = db.one("SELECT image, phash FROM listings WHERE id = ?", raw.id)
+            regroup(db, llm, s, raw, old["cel_id"], *new)
+    return bool(db.one("SELECT 1 FROM listings WHERE id = ? AND image != ''", raw.id))
 
 
 def ingest(
@@ -285,14 +296,8 @@ def ingest(
                         regroup(db, llm, s, raw, old["cel_id"], image, ph)
             if old["ok"] and not old["photos_done"] and raw.photos is not None:
                 more, settled = _download_more(raw, s.img_dir)
-                if (
-                    raw.source == "Mandarake auction"
-                    and old["image"]
-                    and raw.img_url != old["img_url"]
-                ):
-                    # stored as the list's thumbnail: its lot page has now named the full photo
-                    got = images.replace(db, old["image"], raw.img_url, s.img_dir, raw.url)
-                    settled = settled and got != "could not fetch"
+                if raw.source == "Mandarake auction":
+                    settled = _full_photo(db, llm, s, raw, old) and settled
                 had = json.loads(old["photos"] or "[]")
                 new = [f for f in more if f not in had]
                 # The LLM judged it without these photos: ask again with them (a Cel Club seal).
@@ -428,7 +433,7 @@ def ingest(
             t,
             t,
             json.dumps(more),
-            int(settled),  # 0: the rest are fetched again later, and the LLM asked again
+            int(settled and bool(image or raw.source != "Mandarake auction")),  # 0: tried again
             int(
                 bool(more) and not image
             ),  # withheld for want of the main photo: asked once it comes

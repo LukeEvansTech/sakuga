@@ -204,9 +204,11 @@ def _side(path: Path) -> int:
         return 0
 
 
-def replace(db, old: str, url: str, img_dir: Path, referer: str = "") -> str:
-    """Put the photo at `url` in place of the stored main photo `old`, on its listings and its cel,
-    when it is larger; says how it went, in backfill's words. The old file stays."""
+def replace(db, listing: str, url: str, img_dir: Path, referer: str = "") -> str:
+    """Put the photo at `url` in place of a listing's main photo, and of its cel's when that shows the
+    same one, when it is larger; says how it went, in backfill's words. The old file stays."""
+    row = db.one("SELECT image, cel_id FROM listings WHERE id = ?", listing)
+    old = row["image"]
     try:
         raw = fetch_larger(url, referer)
         if max(_open(raw).size) <= _side(img_dir / full(img_dir, old)):
@@ -217,10 +219,13 @@ def replace(db, old: str, url: str, img_dir: Path, referer: str = "") -> str:
         return "could not fetch"
     with db.tx() as c:
         c.execute(
-            "UPDATE listings SET image = ?, phash = ?, img_url = ? WHERE image = ?",
-            (name, ph, url, old),
+            "UPDATE listings SET image = ?, phash = ?, img_url = ? WHERE id = ?",
+            (name, ph, url, listing),
         )
-        c.execute("UPDATE cels SET image = ?, phash = ? WHERE image = ?", (name, ph, old))
+        c.execute(
+            "UPDATE cels SET image = ?, phash = ? WHERE id = ? AND image = ?",
+            (name, ph, row["cel_id"], old),
+        )
     return "written"
 
 
@@ -233,12 +238,13 @@ def backfill(db, img_dir: Path, limit: int | None = None, dry_run: bool = False)
     done: set[str] = set()
     fetched = 0
     rows = db.all(
-        "SELECT image, img_url, url FROM listings l WHERE image != '' AND img_url != ''"
+        "SELECT id, image, img_url, url FROM listings l WHERE image != '' AND img_url != ''"
         f" AND {KEPT} ORDER BY first_seen DESC",  # nosec B608
         _gone_since(),
     )
     for r in rows:
-        if r["image"] in done:
+        small = 0 < _side(img_dir / r["image"]) < MAX_SIDE
+        if r["image"] in done and not small:  # a small one is replaced listing by listing
             continue
         done.add(r["image"])
         path = img_dir / large_name(r["image"])
@@ -253,8 +259,8 @@ def backfill(db, img_dir: Path, limit: int | None = None, dry_run: bool = False)
             continue
         if fetched > 1:
             time.sleep(0.5)
-        if 0 < _side(img_dir / r["image"]) < MAX_SIDE:
-            counts[replace(db, r["image"], r["img_url"], img_dir, r["url"])] += 1
+        if small:
+            counts[replace(db, r["id"], r["img_url"], img_dir, r["url"])] += 1
         else:
             counts[fetch_large(r["img_url"], path, r["url"])] += 1
     return counts
