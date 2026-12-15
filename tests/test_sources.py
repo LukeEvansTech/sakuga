@@ -68,9 +68,16 @@ def test_mandarake_auction_reads_every_page(monkeypatch):
     assert len({r.id for r in got}) == 493 and got.complete
     totals[2] = 492  # one ended mid-read, so one may have been skipped: nothing may retire
     assert not sources.mandarake_auction(None).complete
+    totals.update({1: 492, 2: 493})  # one ended and another was added
+    assert not sources.mandarake_auction(None).complete
     totals[1] = 480  # the last page emptied mid-read: it is not asked for
     got = sources.mandarake_auction(None)
     assert len(got) == 480 and not got.complete
+    totals[1] = 493
+    totals[1] = 721  # a page with no lots it should hold is a failed search
+    totals[2] = totals[3] = 721
+    with pytest.raises(RuntimeError):
+        sources.mandarake_auction(None)
     totals[1] = 493
     del totals[2]  # a page that fails is a failed search, never a short one
     with pytest.raises(TimeoutError):

@@ -276,21 +276,21 @@ def mandarake_auction(page) -> list[Raw]:
     _auction_option(page, "doSetListCount", "listCount", PAGE_CAP)
     total = _auction_total(page)
     found: dict[str, dict] = {}
-    whole = False
+    steady = True
     for n in range(1, AUCTION_PAGES + 1):
-        found |= {r["id"]: r for r in _auction_cards(page)}
+        cards = _auction_cards(page)
+        if not cards:
+            raise RuntimeError(f"no Mandarake auction lots on page {n}")
+        found |= {r["id"]: r for r in cards}
         # a lot that ends mid-read moves the rest up, past a page already read, and lowers the total
         held = _auction_total(page)
-        whole = len(found) >= total == held
+        steady = steady and held == total
         if n * PAGE_CAP >= held or n == AUCTION_PAGES:
             break
         _auction_option(page, "doSetSearchListIndex", "searchListIndex", n)
-    rows = list(found.values())
-    if not rows:
-        raise RuntimeError("no Mandarake auction lots")
     out = Results()
-    out.complete = whole
-    for r in rows:
+    out.complete = steady and len(found) >= total
+    for r in found.values():
         m = re.search(r"\[\d+\]\s*(.+?)\s*\|?\s*Watch", r["text"])
         left = re.search(r"(ライブ開始まで|残り)\s*([\d日時間分秒]+)", r["text"])
         out.append(
