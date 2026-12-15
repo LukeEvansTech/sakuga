@@ -139,7 +139,9 @@ def _price(c: dict) -> str:
 def place(r) -> tuple[str, str, str, str]:
     """A sighting as the email's row: (site, price, address, how it sells); only the price is bold."""
     price = _price(r) if r["yen"] or r["gbp"] else ""
-    return (site(r["source"]), price, r["url"], "auction" if r["auction"] else "fixed price")
+    sells = "auction" if r["auction"] else "fixed price"
+    where = site(r["source"])
+    return (where, price, r["url"], "" if where.endswith(sells) else sells)
 
 
 def _facts(c: dict) -> str:

@@ -218,5 +218,6 @@ def test_each_site_says_its_own_price_and_how_it_sells():
     assert mail.place(row) == ("Mercari", "¥20,000 ~£100", "u", "fixed price")
     row.update(source="Yahoo", gbp=None, auction=1)
     assert mail.place(row) == ("Buyee", "¥20,000", "u", "auction")
+    assert mail.place({**row, "source": "Mandarake auction"})[3] == ""  # its name says it
     row.update(yen=None)
     assert mail.place(row)[1:] == ("", "u", "auction")
