@@ -346,9 +346,9 @@ def ingest(
             [s.img_dir / f for f in [image, *more]] if image else [],
         )
         v = verdict or {}
-        edition = c["kind"] == "reproduction" or v.get("franchise") == "ghibli"
-        sure = settled or not edition or v.get("ghibli_limited")
-        if c["hinted"] and (verdict is None or not image or not sure):  # a certificate may come
+        sure = settled or c["franchise"] not in filters.GHIBLI or v.get("ghibli_limited")
+        sure = sure or c["kind"] != "reproduction" and v.get("franchise") != "ghibli"
+        if not sure or c["hinted"] and (verdict is None or not image):  # a certificate may come
             # Only the LLM, with the photo, can confirm a category's franchise: stored once it has.
             # Seen on a quiet read, it stays quiet when it is stored later.
             if (

@@ -146,8 +146,9 @@ def test_the_ghibli_films_followed():
         assert classify(title, yen=90000, english=title.isascii()) is None, title
     for title in ("Studio Ghibli 紅の豚 Production Cel", "Studio Ghibli 平成狸合戦 Cel"):
         assert franchise_of(title, english=True) is None, title
-    c = classify("ハウルの動く城 セル画 検 魔女の宅急便", yen=90000)
-    assert c == {"franchise": "kiki", "kind": "cel", "hinted": True}  # not kept unanswered
+    for film in ("ハウルの動く城", "天空の城ラピュタ"):
+        c = classify(f"{film} セル画 検 魔女の宅急便", yen=90000)
+        assert c == {"franchise": "kiki", "kind": "cel", "hinted": True}  # not kept unanswered
     # the studio's name alone: kept only once the LLM has named the film
     c = classify("Studio Ghibli Jiji Cel", yen=90000, english=True)
     assert c == {"franchise": "ghibli", "kind": "cel", "hinted": True}

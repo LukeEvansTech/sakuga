@@ -305,8 +305,9 @@ def classify(
         key = franchise_of(whole)
     if not key:
         return None
-    # The studio's name alone, or a film that used no cels beside another: the LLM must say which film.
-    hinted = hinted or key == "ghibli" or key in GHIBLI and bool(NO_CELS.search(text))
+    # The studio's name alone, or a second film that is not wanted as a cel: the LLM must say which.
+    other = NO_CELS.search(text) or LEFT_OUT.search(text)
+    hinted = hinted or key == "ghibli" or key in GHIBLI and bool(other)
     if not auction and yen is not None and yen < MIN_YEN:
         return None
     if (
