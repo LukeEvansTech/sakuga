@@ -23,6 +23,20 @@ def test_real_cels_pass():
     )  # ¥51 auction start
 
 
+def test_a_ghibli_reproduction_waits_for_the_llm():
+    for t in (
+        "魔女の宅急便 複製セル / キキ",
+        "魔女の宅急便 複製　セル画 17/20",
+        "千と千尋の神隠し スタジオジブリハンドペイント 複製セル画 17/20",
+        "Totoro Ghibli Museum Art Collection Cel Reproduction 92/300",
+        "Totoro Ghibli Museum Art Collection Reproduction Cell 92/300",
+    ):
+        c = classify(t, yen=50000, english=t.isascii())
+        assert c and c["kind"] == "reproduction" and c["hinted"], t
+    assert classify("カウボーイビバップ 複製セル", yen=50000) is None
+    assert classify("魔女の宅急便 複製原画", yen=50000) is None
+
+
 def test_gainax_limited_repro_is_its_own_kind():
     t = "エヴァンゲリオン 公式複製セル画 渚カヲル 第24話 最後のシ者 GAINAX 2002年当時物 額装品 庵野秀明 限定100部 シリアルNo.04/100"
     assert k(t, yen=300000) == ("eva", "gainax-limited")
@@ -116,14 +130,28 @@ def test_trunks_and_the_other_ghibli_films():
     assert k("ドラゴンボールZ セル / 悟天") is None  # Goten alone is not followed
     assert k("ドラゴンボールZ セル / 孫悟空/トランクス") == ("goku", "cel")
     assert k("天空の城ラピュタ セル / パズー/シータ") == ("ghibli", "cel")
-    assert k("紅の豚 複製セル / ポルコ/カーチス") is None
     assert k("おもひでぽろぽろ　トシオ　セル画　スタジオジブリ") == ("ghibli", "cel")
     assert k("ロードス島戦記　セル画　スタジオジブリ") is None  # ジブリ alone is padding
     assert franchise_of("Studio Ghibli Kiki's Delivery Service Cel", english=True) == "kiki"
     # on eBay 2026-12-16 without the studio's name
     title = "Only Yesterday Animation Anime Original Production Cel Painting E-5202"
     assert franchise_of(title, english=True) == "ghibli"
-    assert franchise_of("Studio Ghibli Porco Rosso Production Cel", english=True) == "ghibli"
+    # three films the owner does not collect, whatever else the title says
+    assert k("紅の豚 セル / ポルコ・ロッソ") is None
+    assert franchise_of("Studio Ghibli Porco Rosso Production Cel", english=True) is None
+    assert franchise_of("Studio Ghibli Laputa Nausicaa Cel", english=True) == "ghibli"
+    # no cel was used in Spirited Away, so one is kept only as a confirmed limited edition
+    padded = classify("天空の城ラピュタ セル画 検 千と千尋の神隠し", yen=90000)
+    assert padded == {"franchise": "ghibli", "kind": "cel", "hinted": False}
+    assert k("魔女の宅急便 直筆 ハンドペイント セル画") == ("kiki", "cel")  # says only hand-painted
+    assert k("魔女の宅急便 セル画 スタジオジブリハンドペイ") == ("kiki", "reproduction")
+    for title in (
+        "千と千尋の神隠し セル画",
+        "Spirited Away Studio Ghibli Cel",
+        "Totoro Ghibli Museum Art Collection Cel Art Print 92/300",
+    ):
+        c = classify(title, yen=90000, english=title.isascii())
+        assert c and c["kind"] == "reproduction" and c["hinted"], title
 
 
 def test_the_other_goku_and_cell_the_villain():
@@ -142,7 +170,6 @@ def test_the_other_goku_and_cell_the_villain():
 
 def test_new_franchise_prints_dropped():
     for t in (
-        "魔女の宅急便　セル画　実寸レプリカ",
         "【激レア】ドラゴンボールZ　孫悟空 界王拳　セル画アートシート　鳥山明",
         "フュージョンワールド 破壊王子 SR ベジータ パラレル セル画　4枚",
         "魔女の宅急便他 アニメセル画販売会 限定ハガキ 4枚 非売品物",

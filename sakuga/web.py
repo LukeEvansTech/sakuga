@@ -36,7 +36,7 @@ from .images import full
 
 HERE = Path(__file__).resolve().parent
 SOURCES = ["Yahoo", "Mercari", "Mandarake", "Mandarake auction", "eBay"]
-KINDS = {"cel": "Cel", "genga": "Genga", "douga": "Douga"}
+KINDS = {"cel": "Cel", "limited": "Limited edition", "genga": "Genga", "douga": "Douga"}
 SORTS = {
     "newest": "Newest",
     "longest": "Longest listed",

@@ -79,6 +79,24 @@ def test_keep_rules():
     assert not club.ok and club.reason == "LLM: Cel Club"
     assert not keep("eva", "cel", {"kind": "cel", "cel_club": True}).ok
     assert keep("fma", "genga", {"kind": "douga"}).ok
+    # Ghibli's own limited editions are kept, as a kind of their own; another show's are not.
+    for kind in ("reproduction", "print", "cel"):
+        limited = keep("kiki", "cel", {"kind": kind, "ghibli_limited": True})
+        assert limited.ok and limited.kind == "limited" and not limited.gainax
+    # A title that says reproduction needs the edition confirmed, whatever kind the LLM gives.
+    assert not keep("kiki", "reproduction", {"kind": "cel", "franchise": "kiki"}, True).ok
+    assert (
+        keep(
+            "kiki",
+            "reproduction",
+            {"kind": "cel", "franchise": "kiki", "ghibli_limited": True},
+            True,
+        ).kind
+        == "limited"
+    )
+    assert not keep("kiki", "cel", {"kind": "not_art", "ghibli_limited": True}).ok
+    assert not keep("kiki", "cel", {"kind": "reproduction", "ghibli_limited": False}).ok
+    assert not keep("eva", "cel", {"kind": "reproduction", "ghibli_limited": True}).ok
 
 
 def test_llm_answers_are_type_checked(monkeypatch, tmp_path):
@@ -94,6 +112,7 @@ def test_llm_answers_are_type_checked(monkeypatch, tmp_path):
     )
     v = m.classify("t", "", "", [])
     assert v and v["title_en"] == "" and v["characters"] == [] and v["gainax_limited"] is False
+    assert v["ghibli_limited"] is False
     monkeypatch.setattr(m, "_ask", lambda *a, **k: {"kind": ["cel"]})
     assert m.classify("t", "", "", []) is None
 

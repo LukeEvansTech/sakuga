@@ -32,8 +32,8 @@ class Keep:
 def keep(franchise: str, regex_kind: str, verdict: dict | None, hinted: bool = False) -> Keep:
     """Combine the regex first pass (which already passed) with the LLM's reading of the photo.
 
-    The regex finds the franchise; the LLM may only narrow: another show, a print or Cel Club, a non-GAINAX
-    reproduction, or drawings where the franchise wants cels only.
+    The regex finds the franchise; the LLM may only narrow: another show, a print or Cel Club, a
+    reproduction that is neither GAINAX's nor Ghibli's own limited edition, or drawings where the franchise wants cels only.
     The caller keeps a hinted listing with no verdict out of the catalogue until it gets one.
     """
     gainax = regex_kind == "gainax-limited"
@@ -44,11 +44,13 @@ def keep(franchise: str, regex_kind: str, verdict: dict | None, hinted: bool = F
     kind = verdict.get("kind", "")
     if verdict.get("cel_club") is True:
         return Keep(False, "print", False, "LLM: Cel Club")
+    if verdict.get("ghibli_limited") is True and franchise in GHIBLI and kind != "not_art":
+        return Keep(True, "limited", False)
     # The LLM, having seen the photo, decides GAINAX either way: the title pattern is broad.
     gainax = bool(verdict.get("gainax_limited")) and franchise == "eva"
     if kind in ("print", "not_art"):
         return Keep(False, kind, False, f"LLM: {kind.replace('_', ' ')}")
-    if kind == "reproduction" and not gainax:
+    if "reproduction" in (kind, regex_kind) and not gainax:
         return Keep(False, kind, False, "LLM: reproduction")
     if kind in ("genga", "douga") and not FRANCHISES[franchise]["genga"]:
         return Keep(False, kind, False, f"LLM: {kind}, cels only for this franchise")

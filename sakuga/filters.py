@@ -151,61 +151,51 @@ FRANCHISES: dict[str, dict[str, Any]] = {
     # ジブリ alone is not searched: sellers pad other shows' titles with it (over 500 on Yahoo, 2026-12-16).
     "ghibli": {
         "label": "Ghibli",
-        "name": "any other Studio Ghibli film (Nausicaä, Laputa, Porco Rosso, Only Yesterday, Ocean Waves, "
-        "Pom Poko, Whisper of the Heart, Grave of the Fireflies)",
+        "name": "any other Studio Ghibli film (Spirited Away, Laputa, Only Yesterday, Ocean Waves, Pom Poko, "
+        'Whisper of the Heart), except Nausicaä, Porco Rosso and Grave of the Fireflies, which are "other"',
         "jp": [
-            "ナウシカ",
+            "千と千尋",
             "ラピュタ",
-            "紅の豚",
             "おもひでぽろぽろ",
             "海がきこえる",
             "平成狸合戦",
             "耳をすませば",
-            "火垂るの墓",
         ],
         "en": [
             "ghibli",
-            "nausica",
+            "spirited away",
             "laputa",
             "castle in the sky",
-            "porco rosso",
             "pom poko",
             "whisper of the heart",
-            "grave of the fireflies",
             "only yesterday",
             "ocean waves",
         ],
         "buyee": [
-            "ナウシカ",
+            "千と千尋",
             "ラピュタ",
-            "紅の豚",
             "おもひでぽろぽろ",
             "海がきこえる",
             "平成狸合戦",
             "耳をすませば",
-            "火垂るの墓",
         ],
         "mercari": [
-            "ナウシカ セル画",
+            "千と千尋 セル画",
             "ラピュタ セル画",
-            "紅の豚 セル画",
             "おもひでぽろぽろ セル画",
             "海がきこえる セル画",
             "平成狸合戦 セル画",
             "耳をすませば セル画",
-            "火垂るの墓 セル画",
         ],
         "ebay": "ghibli",
         "ebay_also": [
-            "nausicaa",
+            "spirited away",
             "laputa",
             "castle in the sky",
-            "porco rosso",
             "pom poko",
             "only yesterday",
             "ocean waves",
             "whisper of the heart",
-            "grave of the fireflies",
         ],
         "genga": False,
     },
@@ -247,6 +237,35 @@ REPRO_CEL = re.compile(
 GHIBLI = {"kiki", "mononoke", "totoro", "ghibli"}
 
 
+# Films the owner does not collect: "Studio Ghibli" in a title that names one is no match.
+LEFT_OUT = re.compile(
+    r"ナウシカ|紅の豚|火垂るの墓|nausica|porco rosso|grave of the fireflies", re.I
+)
+# Coloured on computer: no cel was used in it, so any is a limited edition or a fake.
+NO_CELS = re.compile(r"千と千尋|spirited away", re.I)
+
+
+# The names Ghibli sells its editions under.
+EDITION = re.compile(
+    r"ghibli museum|art of ghibli|art collection|cel art print|アート\s*オブ\s*ジブリ|ジブリ\s*ハンドペイ|ジブリ美術館",
+    re.I,
+)
+
+
+def edition_only(key: str, text: str) -> bool:
+    """A Ghibli title that can only be a limited edition: kept once the LLM has confirmed that."""
+    if key in GHIBLI and (REPRO.search(text) or EDITION.search(text)):
+        return True
+    # Sellers pad titles with other films: one that names another film followed may be that film's cel.
+    f = FRANCHISES["ghibli"]
+    others = (t for t in (*f["jp"], *f["en"]) if t != "ghibli" and not NO_CELS.search(t))
+    return (
+        key == "ghibli"
+        and bool(NO_CELS.search(text))
+        and not any(t in text.lower() for t in others)
+    )
+
+
 def scope(key: str) -> tuple[str, ...]:
     """The franchises one cel may be filed under: Broly, Vegeta, Goku and Trunks share Dragon Ball cels (a
     cel of both is Vegeta by one title, Goku by another), so a relist is matched across all four.
@@ -283,9 +302,17 @@ def franchise_of(title: str, extra: str = "", english: bool = False) -> str | No
     for key, f in FRANCHISES.items():
         if key == "goku" and (NOT_GOKU.search(text) or NOT_GOKU.search(low)):
             continue
-        if any(t in text for t in f["jp"]) or any(t in low for t in f["en"]):
+        en = [t for t in f["en"] if t != "ghibli" or not LEFT_OUT.search(low)]
+        if any(t in text for t in f["jp"]) or any(t in low for t in en):
             return key
     return None
+
+
+def stored_kind(r) -> str:
+    """What classify said of a stored listing, for a second look: its kind is the LLM's by then."""
+    if edition_only(r["franchise"], f"{r['title']} {r['extra']}"):
+        return "reproduction"
+    return "gainax-limited" if r["gainax"] else "cel"
 
 
 def classify(
@@ -329,6 +356,13 @@ def classify(
         and not JUNK.search(text)  # prizes, prints, fan art: never GAINAX's own
     ):
         return {"franchise": key, "kind": "gainax-limited", "hinted": hinted}
+    if (
+        edition_only(key, text)
+        and (in_cel_category or CEL.search(text) or REPRO_CEL.search(text))
+        and not JUNK.search(text)
+    ):
+        # Or a boxed replica set, a fake: only the LLM can tell, so hinted: not kept unanswered.
+        return {"franchise": key, "kind": "reproduction", "hinted": True}
     if JUNK.search(text) or REPRO.search(text):
         return None
     cel_text = DB_CELL.sub("", text) if FRANCHISES[key].get("dragonball") else text

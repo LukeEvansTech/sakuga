@@ -9,7 +9,7 @@ web
 ## Users
 
 One collector (Luke) of Japanese anime production cels: Dragon Ball's Broly, Vegeta, Goku and Trunks,
-Fullmetal Alchemist, Evangelion, Pokémon, Kiki's Delivery Service, Princess Mononoke, Cowboy Bebop, My Neighbor Totoro and the other Studio Ghibli films. The main moment is on a phone: the 08:00 Pushover digest arrives; one tap
+Fullmetal Alchemist, Evangelion, Pokémon, Kiki's Delivery Service, Princess Mononoke, Cowboy Bebop, My Neighbor Totoro and the other Studio Ghibli films bar Nausicaä, Porco Rosso and Grave of the Fireflies. The main moment is on a phone: the 08:00 Pushover digest arrives; one tap
 opens Today, a flick through the day's new cels, and one or two get opened. Longer browsing of everything for sale is
 occasional.
 
@@ -40,6 +40,7 @@ it once. Marketplace saved searches alert on every relist.
 - Listing photos are stored by the app; their quality and crop vary by seller.
 - Titles are Japanese; the LLM supplies a short English title and notes, which can be missing.
 - GAINAX limited reproduction cels (numbered, from 100) are the one kind alerted instantly.
+- Studio Ghibli's own limited editions are kept too, marked as limited and announced like any other cel.
 
 ## Evidence on Hand
 

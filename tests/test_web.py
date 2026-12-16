@@ -583,12 +583,14 @@ def test_photos_are_gathered_only_for_listings_the_llm_will_read(env):
             "https://x.invalid",
             yen=9000,
         ),
+        Raw("mercari:m79", "Mercari", "トトロ 複製セル", "https://x.invalid", yen=9000),
         Raw("yahoo:a1", "Yahoo", "セル画", "https://x.invalid"),  # photos already stored
         Raw("mercari:m3", "Mercari", "セル画", "https://x.invalid"),  # kept, never gathered
     ]
     sweep.gather_photos(Page(), db, raws)
     got = {r.id: r.photos for r in raws}
     assert got["mercari:m77"][0].endswith("/m77_2.jpg") and len(got["mercari:m77"]) == 2
+    assert got["mercari:m79"]  # a certificate tells a limited edition from a replica
     assert got["mercari:m78"] is None and got["yahoo:a1"] is None
     assert got["mercari:m3"][1].endswith("/m3_3.jpg")
 
@@ -743,8 +745,12 @@ def test_ghibli_relist_under_the_studio_name_joins_the_cel(env, monkeypatch):
     studio.lang = "en"
     llm = LLM("", "", "claude")
     assert sweep.ingest(db, s, llm, [film], 200.0, False)["new_cels"]
-    again = sweep.ingest(db, s, llm, [studio], 200.0, False)
+    # its certificate shows on the second listing only: the cel is a limited edition from then on
+    say = _Says({"kind": "reproduction", "franchise": "kiki", "ghibli_limited": True})
+    again = sweep.ingest(db, s, say, [studio], 200.0, False)
     assert again["kept"] == 1 and not again["new_cels"]
+    sweep.reconcile_hidden(db)
+    assert db.one("SELECT kind FROM cels WHERE franchise = 'kiki'")["kind"] == "limited"
 
 
 def test_backfill_keeps_the_category_rule(env):

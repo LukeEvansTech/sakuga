@@ -89,6 +89,10 @@
       "label": "Cel"
     },
     {
+      "value": "limited",
+      "label": "Limited edition"
+    },
+    {
       "value": "genga",
       "label": "Genga"
     },

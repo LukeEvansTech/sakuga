@@ -183,7 +183,9 @@ def gather_photos(page, db: DB, raws: list[Raw]) -> None:
                 raw.lang == "en",
                 raw.hint,
             )
-        ) and not c["hinted"]:
+        ) and (
+            c["kind"] == "reproduction" or not c["hinted"]
+        ):  # its certificate is a later photo
             # A hinted one waits for its verdict on the main photo; once stored it joins the queue,
             # so an unanswered one never holds the page budget sweep after sweep.
             todo.append(("", raw))
@@ -344,7 +346,8 @@ def ingest(
             # Never the further photos alone: a douga beside a cel would read as the listing.
             [s.img_dir / f for f in [image, *more]] if image else [],
         )
-        if c["hinted"] and (verdict is None or not image):
+        sure = settled or c["kind"] != "reproduction" or (verdict or {}).get("ghibli_limited")
+        if c["hinted"] and (verdict is None or not image or not sure):  # a certificate may come
             # Only the LLM, with the photo, can confirm a category's franchise: stored once it has.
             # Seen on a quiet read, it stays quiet when it is stored later.
             if (
@@ -487,7 +490,9 @@ def reconcile_hidden(db: DB) -> None:
     with NOTIFY_LOCK:
         db.run(
             "UPDATE cels SET rejected = (EXISTS (SELECT 1 FROM listings l WHERE l.cel_id = cels.id)"
-            " AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.cel_id = cels.id AND l.ok = 1))"
+            " AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.cel_id = cels.id AND l.ok = 1)),"
+            " kind = CASE WHEN id IN (SELECT cel_id FROM listings WHERE ok = 1 AND kind = 'limited')"
+            " THEN 'limited' WHEN kind = 'limited' THEN 'cel' ELSE kind END"
         )
 
 
@@ -576,9 +581,7 @@ def backfill(db: DB, llm: LLM, s: Settings, limit: int = MAX_BACKFILL) -> int:
         if not verdict:
             continue
         answered += 1
-        k = catalog.keep(
-            r["franchise"], "gainax-limited" if r["gainax"] else "cel", verdict, bool(r["hinted"])
-        )
+        k = catalog.keep(r["franchise"], filters.stored_kind(r), verdict, bool(r["hinted"]))
         # One transaction per listing: an interruption leaves the listing and its cel consistent.
         with NOTIFY_LOCK, db.tx() as con:
             if not k.ok:
