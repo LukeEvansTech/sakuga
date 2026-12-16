@@ -149,54 +149,17 @@ FRANCHISES: dict[str, dict[str, Any]] = {
     },
     # Every Ghibli film without an entry of its own. After those, as English titles say Ghibli on all of them.
     # ジブリ alone is not searched: sellers pad other shows' titles with it (over 500 on Yahoo, 2026-12-16).
+    # Both films were coloured on computer: no cel was used in them, so any is a limited edition or a fake.
     "ghibli": {
         "label": "Ghibli",
-        "name": "any other Studio Ghibli film (Spirited Away, Laputa, Only Yesterday, Ocean Waves, Pom Poko, "
-        'Whisper of the Heart), except Nausicaä, Porco Rosso and Grave of the Fireflies, which are "other"',
-        "jp": [
-            "千と千尋",
-            "ラピュタ",
-            "おもひでぽろぽろ",
-            "海がきこえる",
-            "平成狸合戦",
-            "耳をすませば",
-        ],
-        "en": [
-            "ghibli",
-            "spirited away",
-            "laputa",
-            "castle in the sky",
-            "pom poko",
-            "whisper of the heart",
-            "only yesterday",
-            "ocean waves",
-        ],
-        "buyee": [
-            "千と千尋",
-            "ラピュタ",
-            "おもひでぽろぽろ",
-            "海がきこえる",
-            "平成狸合戦",
-            "耳をすませば",
-        ],
-        "mercari": [
-            "千と千尋 セル画",
-            "ラピュタ セル画",
-            "おもひでぽろぽろ セル画",
-            "海がきこえる セル画",
-            "平成狸合戦 セル画",
-            "耳をすませば セル画",
-        ],
+        "name": "Studio Ghibli's Spirited Away or Howl's Moving Castle (any other Ghibli film not in "
+        'this list, such as Laputa, Nausicaä, Porco Rosso, Ponyo or Only Yesterday, is "other")',
+        "jp": ["千と千尋", "ハウルの動く城"],
+        "en": ["ghibli", "spirited away", "moving castle"],
+        "buyee": ["千と千尋", "ハウルの動く城"],
+        "mercari": ["千と千尋 セル画", "ハウルの動く城 セル画"],
         "ebay": "ghibli",
-        "ebay_also": [
-            "spirited away",
-            "laputa",
-            "castle in the sky",
-            "pom poko",
-            "only yesterday",
-            "ocean waves",
-            "whisper of the heart",
-        ],
+        "ebay_also": ["spirited away", "howl's moving castle"],
         "genga": False,
     },
 }
@@ -239,12 +202,11 @@ GHIBLI = {"kiki", "mononoke", "totoro", "ghibli"}
 
 # Films the owner does not collect: "Studio Ghibli" in a title that names one is no match.
 LEFT_OUT = re.compile(
-    r"ナウシカ|紅の豚|火垂るの墓|nausica|porco rosso|grave of the fireflies", re.I
+    r"nausica|porco rosso|fireflies|laputa|castle in the sky|whisper of the heart|pom poko"
+    r"|only yesterday|ocean waves|ponyo",
+    re.I,
 )
-# Coloured on computer: no cel was used in it, so any is a limited edition or a fake.
-NO_CELS = re.compile(r"千と千尋|spirited away", re.I)
-
-
+NO_CELS = re.compile(r"千と千尋|ハウルの動く城|spirited away|moving castle", re.I)
 # The names Ghibli sells its editions under.
 EDITION = re.compile(
     r"ghibli museum|art of ghibli|art collection|cel art print|アート\s*オブ\s*ジブリ|ジブリ\s*ハンドペイ|ジブリ美術館",
@@ -254,15 +216,11 @@ EDITION = re.compile(
 
 def edition_only(key: str, text: str) -> bool:
     """A Ghibli title that can only be a limited edition: kept once the LLM has confirmed that."""
-    if key in GHIBLI and (REPRO.search(text) or EDITION.search(text)):
-        return True
-    # Sellers pad titles with other films: one that names another film followed may be that film's cel.
-    f = FRANCHISES["ghibli"]
-    others = (t for t in (*f["jp"], *f["en"]) if t != "ghibli" and not NO_CELS.search(t))
     return (
-        key == "ghibli"
+        key in GHIBLI
+        and bool(REPRO.search(text) or EDITION.search(text))
+        or key == "ghibli"
         and bool(NO_CELS.search(text))
-        and not any(t in text.lower() for t in others)
     )
 
 
@@ -346,6 +304,7 @@ def classify(
         key = franchise_of(whole)
     if not key:
         return None
+    hinted = hinted or key == "ghibli"  # the studio's name alone: the LLM must say which film
     if not auction and yen is not None and yen < MIN_YEN:
         return None
     if (
