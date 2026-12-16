@@ -769,8 +769,8 @@ def _instant(db: DB, s: Settings) -> list[str]:
     ):
         cel_id = cel["id"]
         lst = db.one(
-            "SELECT source, yen, gbp FROM listings WHERE cel_id = ? AND ok = 1"
-            " ORDER BY active DESC, first_seen LIMIT 1",
+            "SELECT source, yen, gbp FROM listings l WHERE cel_id = ? AND ok = 1"
+            f" ORDER BY {catalog.BEST_FIRST} LIMIT 1",  # nosec B608
             cel_id,
         )
         price = price_text(lst["yen"], lst["gbp"]) if lst else ""
@@ -942,8 +942,8 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
     facts = []
     for c in cels[:3]:
         lst = db.one(
-            "SELECT source, yen, gbp FROM listings WHERE cel_id = ? AND ok = 1"
-            " ORDER BY active DESC, first_seen LIMIT 1",
+            "SELECT source, yen, gbp FROM listings l WHERE cel_id = ? AND ok = 1"
+            f" ORDER BY {catalog.BEST_FIRST} LIMIT 1",  # nosec B608
             c["id"],
         )
         name = (c["title_en"] or c["title_jp"])[:60]

@@ -7,7 +7,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 from fieldkit import notify, runs
-from sakuga import catalog, config, sweep, web
+from sakuga import catalog, config, mail, sweep, web
 from sakuga.db import DB
 from sakuga.llm import LLM
 from sakuga.sources import Raw
@@ -933,6 +933,9 @@ def test_an_auction_past_its_end_says_so_and_hides_no_other(env):
     view = web.cel_view(db, by_price[0])
     assert by_price[0]["id"] == 3 and view["best"]["yen"] == 150000
     assert view["listings"][0]["id"] == "yahoo:runs"  # the phone's button opens the first
+    db.run("UPDATE cels SET baseline = 0 WHERE id = 3")
+    (told,) = [x for x in mail.gather(db)["cels"] if x["id"] == 3]
+    assert told["yen"] == 150000 and [p[1] for p in told["places"]] == ["¥150,000"]
     db.run("UPDATE listings SET yen = NULL WHERE id = 'yahoo:runs'")  # no price: last either way
     for sort in ("price", "price_desc"):
         order = [r["id"] for r in web.catalogue_rows(db, web.DEFAULTS | {"sort": sort})]

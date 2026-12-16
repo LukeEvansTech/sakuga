@@ -19,7 +19,7 @@ from fieldkit import notify
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, select_autoescape
 
 from . import images, votes
-from .catalog import site
+from .catalog import BEST_FIRST, site
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
@@ -48,13 +48,13 @@ ENV = Environment(
 
 def _view(db: DB, row) -> dict:
     live = db.one(
-        "SELECT source, yen, gbp, auction FROM listings WHERE cel_id = ? AND ok = 1"
-        " ORDER BY active DESC, yen IS NULL, yen LIMIT 1",
+        "SELECT source, yen, gbp, auction FROM listings l WHERE cel_id = ? AND ok = 1"
+        f" ORDER BY {BEST_FIRST} LIMIT 1",  # nosec B608
         row["id"],
     )
     listed = db.all(
         "SELECT source, url, yen, gbp, auction FROM listings WHERE cel_id = ? AND ok = 1 AND active = 1"
-        " ORDER BY source, yen IS NULL, yen",
+        " AND NOT ended(info, ends) ORDER BY source, yen IS NULL, yen",
         row["id"],
     )
     c = dict(row)

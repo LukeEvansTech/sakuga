@@ -28,7 +28,7 @@ from fieldkit import metrics, pages, runs, scheduler
 from pydantic import BaseModel
 
 from . import mail, sweep, votes
-from .catalog import ended, site
+from .catalog import BEST_FIRST, ended, site
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
@@ -152,11 +152,6 @@ def yen_per_gbp(db: DB) -> float:
     )
     rates = sorted(r["r"] for r in rows)
     return rates[len(rates) // 2] if rates else FALLBACK_RATE
-
-
-# A cel's listings, the one its card shows first: the cheapest running one, then an auction past its
-# end (it stays until the next sweep, up to twelve hours), then one no longer for sale.
-BEST_FIRST = "l.active DESC, l.active AND ended(l.info, l.ends), l.yen IS NULL, l.yen"
 
 
 def cel_view(db: DB, row) -> dict:
