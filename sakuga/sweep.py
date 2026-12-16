@@ -183,10 +183,9 @@ def gather_photos(page, db: DB, raws: list[Raw]) -> None:
                 raw.lang == "en",
                 raw.hint,
             )
-        ) and (
-            c["kind"] == "reproduction" or not c["hinted"]
-        ):  # its certificate is a later photo
-            # A hinted one waits for its verdict on the main photo; once stored it joins the queue,
+        ) and (c["franchise"] in filters.GHIBLI or not c["hinted"]):
+            # A Ghibli edition's certificate is a later photo, so those come before its verdict.
+            # Any other hinted one waits for its verdict on the main photo; once stored it joins the queue,
             # so an unanswered one never holds the page budget sweep after sweep.
             todo.append(("", raw))
     pages = 0
@@ -346,7 +345,9 @@ def ingest(
             # Never the further photos alone: a douga beside a cel would read as the listing.
             [s.img_dir / f for f in [image, *more]] if image else [],
         )
-        sure = settled or c["kind"] != "reproduction" or (verdict or {}).get("ghibli_limited")
+        v = verdict or {}
+        edition = c["kind"] == "reproduction" or v.get("franchise") == "ghibli"
+        sure = settled or not edition or v.get("ghibli_limited")
         if c["hinted"] and (verdict is None or not image or not sure):  # a certificate may come
             # Only the LLM, with the photo, can confirm a category's franchise: stored once it has.
             # Seen on a quiet read, it stays quiet when it is stored later.
@@ -372,7 +373,6 @@ def ingest(
             cel_id = catalog.group(
                 ph, c["franchise"], cands, _same_fn(db, llm, s.img_dir, raw.id, image), raw.title
             )
-            v = verdict or {}
             still = (
                 baseline
                 or raw.source in quiet

@@ -202,7 +202,7 @@ GHIBLI = {"kiki", "mononoke", "totoro", "ghibli"}
 
 # Films the owner does not collect: "Studio Ghibli" in a title that names one is no match.
 LEFT_OUT = re.compile(
-    r"ナウシカ|紅の豚|火垂るの墓|ラピュタ|耳をすませば|ぽんぽこ|おもひで|海がきこえる|ポニョ"
+    r"ナウシカ|紅の豚|火垂るの墓|ラピュタ|耳をすませば|ぽんぽこ|狸合戦|おもひで|海がきこえる|ポニョ"
     r"|nausica|porco rosso|fireflies|laputa|castle in the sky|whisper of the heart|pom poko"
     r"|only yesterday|ocean waves|ponyo",
     re.I,
@@ -305,7 +305,8 @@ def classify(
         key = franchise_of(whole)
     if not key:
         return None
-    hinted = hinted or key == "ghibli"  # the studio's name alone: the LLM must say which film
+    # The studio's name alone, or a film that used no cels beside another: the LLM must say which film.
+    hinted = hinted or key == "ghibli" or key in GHIBLI and bool(NO_CELS.search(text))
     if not auction and yen is not None and yen < MIN_YEN:
         return None
     if (
