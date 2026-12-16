@@ -31,6 +31,11 @@
       "for_sale": 0
     },
     {
+      "value": "trunks",
+      "label": "Trunks",
+      "for_sale": 0
+    },
+    {
       "value": "kiki",
       "label": "Kiki",
       "for_sale": 0
@@ -48,6 +53,11 @@
     {
       "value": "totoro",
       "label": "Totoro",
+      "for_sale": 0
+    },
+    {
+      "value": "ghibli",
+      "label": "Ghibli",
       "for_sale": 0
     }
   ],

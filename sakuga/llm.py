@@ -61,9 +61,9 @@ Definitions:
   missing cut number is no sign of Cel Club.
 - not_art: figures, books, goods, anything else.
 - franchise: {franchise_names}.
-- broly, vegeta and goku are Dragon Ball's Broly (ブロリー), Vegeta (ベジータ) and Son Goku (孫悟空) only;
-  a cel showing more than one is the first of broly, vegeta, goku. A Dragon Ball cel (any series or film)
-  showing none of the three is "dragonball".
+- broly, vegeta, goku and trunks are Dragon Ball's Broly (ブロリー), Vegeta (ベジータ), Son Goku (孫悟空) and
+  Trunks (トランクス) only; a cel showing more than one is the first of broly, vegeta, goku, trunks. A Dragon
+  Ball cel (any series or film) showing none of the four is "dragonball".
 - franchise is the show the artwork itself is from. Sellers pad titles with other shows' names (a voice
   actor's or animator's other work, such as "エヴァンゲリオン綾波レイ役林原めぐみ出演"), usually ahead of the real
   show, which tends to come last; name the show the characters in the photos belong to. Answer "other"

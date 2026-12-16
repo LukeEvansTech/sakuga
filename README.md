@@ -25,8 +25,8 @@ digest (08:00)       ─▶ one alert for the cels first seen since the last dig
 - **Instant alerts** only for GAINAX's numbered limited reproduction cels; everything else waits for
   the digest. The first sweep is a baseline and is never announced, and so is a franchise's first
   full read after it is added.
-- **Franchises** (Broly, Vegeta and Goku from Dragon Ball, Fullmetal Alchemist, Evangelion, Pokémon,
-  Kiki's Delivery Service, Princess Mononoke, Cowboy Bebop, My Neighbor Totoro) and their searches live in
+- **Franchises** (Broly, Vegeta, Goku and Trunks from Dragon Ball, Fullmetal Alchemist, Evangelion, Pokémon,
+  Kiki's Delivery Service, Princess Mononoke, Cowboy Bebop, My Neighbor Totoro, the other Studio Ghibli films) and their searches live in
   `sakuga/filters.py`. On Yahoo each is a keyword search inside セル画, and where Yahoo has the
   franchise's own セル画 sub-category (Evangelion, Kiki, Mononoke, Bebop) that is read whole too, which
   finds titles the keywords miss (a typo, no name). Such a listing is catalogued only when the LLM names

@@ -145,3 +145,6 @@ def test_a_padded_title_does_not_outvote_the_photos():
     # the series decides, not the character: a Chi-Chi cel found by a Goku title stands
     assert keep("goku", "cel", {"kind": "cel", "franchise": "dragonball"}).ok
     assert not keep("goku", "cel", {"kind": "cel", "franchise": "other"}).ok  # Saiyuki's Goku
+    # a real Laputa lot the LLM once took for Mononoke
+    assert keep("ghibli", "cel", {"kind": "cel", "franchise": "mononoke"}).ok
+    assert not keep("ghibli", "cel", {"kind": "cel", "franchise": "other"}).ok  # Conan, padded

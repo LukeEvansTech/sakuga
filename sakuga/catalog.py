@@ -57,8 +57,10 @@ def keep(franchise: str, regex_kind: str, verdict: dict | None, hinted: bool = F
     return Keep(True, "cel" if kind == "reproduction" else kind, False)
 
 
-# The check is the series, never the character: any Dragon Ball cel stands under Broly, Vegeta or Goku.
+# The check is the series, never the character: any Dragon Ball cel stands under Broly, Vegeta, Goku or Trunks.
 DRAGON_BALL = {"broly", "dragonball"} | {k for k, f in FRANCHISES.items() if f.get("dragonball")}
+# The same for Ghibli's films: the LLM took a Laputa embrace for Mononoke's (2026-12-16), and all are wanted.
+GHIBLI = {"kiki", "mononoke", "totoro", "ghibli"}
 
 
 def wrong_show(franchise: str, verdict: dict, hinted: bool = False) -> str:
@@ -66,12 +68,15 @@ def wrong_show(franchise: str, verdict: dict, hinted: bool = False) -> str:
 
     Yahoo sellers stuff titles with every show a voice actor or animator worked on ("エヴァンゲリオン綾波レイ役
     林原めぐみ出演 ... 七つの海のティコ", 2026-11-15), so a franchise named in the title stands only when the LLM,
-    having seen the photos, names it too. Any Dragon Ball cel stands under any of its three franchises,
-    whichever characters it shows. A verdict from before the field existed has no say on a title match; a hinted
-    franchise (the Yahoo category's alone) needs the LLM to name it.
+    having seen the photos, names it too. Any Dragon Ball cel stands under any of its four franchises,
+    whichever characters it shows, and any Ghibli film's under any of Ghibli's. A verdict from before
+    the field existed has no say on a title match; a hinted franchise (the Yahoo category's alone) needs
+    the LLM to name it.
     """
     named = verdict.get("franchise") or ""
-    if named == franchise or {named, franchise} <= DRAGON_BALL or not (named or hinted):
+    if named == franchise or not (named or hinted):
+        return ""
+    if any({named, franchise} <= family for family in (DRAGON_BALL, GHIBLI)):
         return ""
     label = FRANCHISES[franchise]["label"]
     return (
