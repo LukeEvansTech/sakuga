@@ -930,7 +930,13 @@ def test_an_auction_past_its_end_says_so_and_hides_no_other(env):
         k: None for k in said if k > 3
     }
     by_price = web.catalogue_rows(db, web.DEFAULTS | {"sort": "price_desc"})
-    assert by_price[0]["id"] == 3 and web.cel_view(db, by_price[0])["best"]["yen"] == 150000
+    view = web.cel_view(db, by_price[0])
+    assert by_price[0]["id"] == 3 and view["best"]["yen"] == 150000
+    assert view["listings"][0]["id"] == "yahoo:runs"  # the phone's button opens the first
+    db.run("UPDATE listings SET yen = NULL WHERE id = 'yahoo:runs'")  # no price: last either way
+    for sort in ("price", "price_desc"):
+        order = [r["id"] for r in web.catalogue_rows(db, web.DEFAULTS | {"sort": sort})]
+        assert order.index(3) > max(order.index(1), order.index(2))
 
 
 def test_a_listing_ends_by_when_its_row_was_read_not_when_it_was_stored(env):

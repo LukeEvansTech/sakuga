@@ -154,20 +154,23 @@ def yen_per_gbp(db: DB) -> float:
     return rates[len(rates) // 2] if rates else FALLBACK_RATE
 
 
+# A cel's listings, the one its card shows first: the cheapest running one, then an auction past its
+# end (it stays until the next sweep, up to twelve hours), then one no longer for sale.
+BEST_FIRST = "l.active DESC, l.active AND ended(l.info, l.ends), l.yen IS NULL, l.yen"
+
+
 def cel_view(db: DB, row) -> dict:
     """A cel with what its card needs: best current listing, every source, days on the market."""
     listings = [
         dict(r)
         for r in db.all(
-            "SELECT * FROM listings WHERE cel_id = ? AND ok = 1 ORDER BY active DESC, yen IS NULL, yen",
+            f"SELECT * FROM listings l WHERE cel_id = ? AND ok = 1 ORDER BY {BEST_FIRST}",  # nosec B608
             row["id"],
         )
     ]
     live = [x for x in listings if x["active"]]
-    # An auction past its end stays until the next sweep, up to twelve hours: its price and end say
-    # nothing of the cel's other listings, and a cel with no other listing says so.
     running = [x for x in live if not ended(x["info"], x["ends"])]
-    best = next(iter(running or live or listings), {})
+    best = listings[0] if listings else {}
     c = dict(row)
     c.update(
         listings=listings,
@@ -220,14 +223,15 @@ def catalogue_where(f: dict) -> tuple[str, list]:
 def catalogue_rows(db: DB, f: dict, limit: int = -1, offset: int = 0) -> list:
     """The cels the catalogue shows for filter ``f``, in its sort; ``limit`` -1 is all."""
     where, args = catalogue_where(f)
-    live = "FROM listings l WHERE l.cel_id = c.id AND l.ok = 1 AND l.active = 1"
-    running = f"{live} AND NOT ended(l.info, l.ends)"
-    # The price the card shows: of what is running, else of an auction just over, else the last known.
+    # The price the card shows, so none where it shows none.
     price = (
-        f"COALESCE((SELECT MIN(l.yen) {running}), (SELECT MIN(l.yen) {live}),"
-        " (SELECT MIN(l.yen) FROM listings l WHERE l.cel_id = c.id AND l.ok = 1))"
+        "(SELECT l.yen FROM listings l WHERE l.cel_id = c.id AND l.ok = 1"
+        f" ORDER BY {BEST_FIRST} LIMIT 1)"
     )
-    ends = f"(SELECT MIN(l.ends) {running})"
+    ends = (
+        "(SELECT MIN(l.ends) FROM listings l WHERE l.cel_id = c.id AND l.ok = 1 AND l.active = 1"
+        " AND NOT ended(l.info, l.ends))"
+    )
     order = {
         "newest": "c.first_seen DESC",
         "longest": "c.first_seen ASC",
