@@ -731,6 +731,22 @@ def test_dragon_ball_relist_under_another_character_joins_the_cel(env, monkeypat
     assert first["new_cels"] and not again["new_cels"]  # filed as Vegeta, then as Goku: one cel
 
 
+def test_ghibli_relist_under_the_studio_name_joins_the_cel(env, monkeypatch):
+    s, db = env
+    monkeypatch.setattr(sweep.images, "download", lambda *a, **k: ("g.jpg", "00ff00ff00ff00ff"))
+    film = Raw(
+        "yahoo:g1", "Yahoo", "魔女の宅急便 ジジ セル画", "https://example.invalid/g", yen=90000
+    )
+    studio = Raw(
+        "ebay:g2", "eBay", "Studio Ghibli Jiji Cel", "https://example.invalid/h", gbp=400.0
+    )
+    studio.lang = "en"
+    llm = LLM("", "", "claude")
+    assert sweep.ingest(db, s, llm, [film], 200.0, False)["new_cels"]
+    again = sweep.ingest(db, s, llm, [studio], 200.0, False)
+    assert again["kept"] == 1 and not again["new_cels"]
+
+
 def test_backfill_keeps_the_category_rule(env):
     s, db = env
     db.run("UPDATE listings SET image = 'a.jpg', hinted = 1, verdict = '' WHERE id = 'yahoo:a2'")

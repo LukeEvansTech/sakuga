@@ -615,7 +615,7 @@ def backfill(db: DB, llm: LLM, s: Settings, limit: int = MAX_BACKFILL) -> int:
 def candidates(db: DB, franchise: str, exclude: int = 0) -> list[catalog.Candidate]:
     """Every known photo of every cel in the franchise: each cel's own, and each of its listings'
     (a relist may reuse any photo the cel was ever shown with, under any title)."""
-    keys = filters.scope(franchise)  # Dragon Ball's three share their cels
+    keys = filters.scope(franchise)  # Dragon Ball's four share their cels, Ghibli's too
     marks = ",".join("?" * len(keys))
     rows = db.all(
         f"SELECT id AS cel, phash, title_jp AS title FROM cels WHERE franchise IN ({marks})"

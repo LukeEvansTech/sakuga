@@ -90,6 +90,17 @@ FRANCHISES: dict[str, dict[str, Any]] = {
         "dragonball": True,  # bare セル is Cell, the villain: only セル画 says cel
         "genga": False,
     },
+    "trunks": {
+        "label": "Trunks",
+        "name": "Dragon Ball's Trunks",
+        "jp": ["トランクス"],
+        "en": ["trunks"],
+        "buyee": ["トランクス"],
+        "mercari": ["トランクス セル画"],
+        "ebay": "trunks",
+        "dragonball": True,  # bare セル is Cell, the villain: only セル画 says cel
+        "genga": False,
+    },
     "kiki": {
         "label": "Kiki",
         "name": "Kiki's Delivery Service",
@@ -136,6 +147,68 @@ FRANCHISES: dict[str, dict[str, Any]] = {
         "ebay": "totoro",
         "genga": False,
     },
+    # Every Ghibli film without an entry of its own. After those, as English titles say Ghibli on all of them.
+    # ジブリ alone is not searched: sellers pad other shows' titles with it (over 500 on Yahoo, 2026-12-16).
+    "ghibli": {
+        "label": "Ghibli",
+        "name": "any other Studio Ghibli film (Nausicaä, Laputa, Porco Rosso, Only Yesterday, Ocean Waves, "
+        "Pom Poko, Whisper of the Heart, Grave of the Fireflies)",
+        "jp": [
+            "ナウシカ",
+            "ラピュタ",
+            "紅の豚",
+            "おもひでぽろぽろ",
+            "海がきこえる",
+            "平成狸合戦",
+            "耳をすませば",
+            "火垂るの墓",
+        ],
+        "en": [
+            "ghibli",
+            "nausica",
+            "laputa",
+            "castle in the sky",
+            "porco rosso",
+            "pom poko",
+            "whisper of the heart",
+            "grave of the fireflies",
+            "only yesterday",
+            "ocean waves",
+        ],
+        "buyee": [
+            "ナウシカ",
+            "ラピュタ",
+            "紅の豚",
+            "おもひでぽろぽろ",
+            "海がきこえる",
+            "平成狸合戦",
+            "耳をすませば",
+            "火垂るの墓",
+        ],
+        "mercari": [
+            "ナウシカ セル画",
+            "ラピュタ セル画",
+            "紅の豚 セル画",
+            "おもひでぽろぽろ セル画",
+            "海がきこえる セル画",
+            "平成狸合戦 セル画",
+            "耳をすませば セル画",
+            "火垂るの墓 セル画",
+        ],
+        "ebay": "ghibli",
+        "ebay_also": [
+            "nausicaa",
+            "laputa",
+            "castle in the sky",
+            "porco rosso",
+            "pom poko",
+            "only yesterday",
+            "ocean waves",
+            "whisper of the heart",
+            "grave of the fireflies",
+        ],
+        "genga": False,
+    },
 }
 
 JUNK = re.compile(
@@ -170,10 +243,17 @@ REPRO_CEL = re.compile(
 )
 
 
+# One family, like Dragon Ball: the LLM took a Laputa embrace for Mononoke's (2026-12-16), and all are wanted.
+GHIBLI = {"kiki", "mononoke", "totoro", "ghibli"}
+
+
 def scope(key: str) -> tuple[str, ...]:
-    """The franchises one cel may be filed under: Broly, Vegeta and Goku share Dragon Ball cels (a
-    cel of both is Vegeta by one title, Goku by another), so a relist is matched across all three.
+    """The franchises one cel may be filed under: Broly, Vegeta, Goku and Trunks share Dragon Ball cels (a
+    cel of both is Vegeta by one title, Goku by another), so a relist is matched across all four.
+    Ghibli's films likewise: one title names the film, another only the studio.
     """
+    if key in GHIBLI:
+        return tuple(k for k in FRANCHISES if k in GHIBLI)
     if FRANCHISES[key].get("dragonball"):
         return tuple(k for k, f in FRANCHISES.items() if f.get("dragonball"))
     return (key,)

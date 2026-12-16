@@ -110,6 +110,22 @@ def test_new_franchises_on_real_titles():
     assert k("となりのトトロ セル / サツキ/メイ/大トトロ", auction=True) == ("totoro", "cel")
 
 
+def test_trunks_and_the_other_ghibli_films():
+    # Mandarake auction and Yahoo titles seen 2026-12-16
+    assert k("ドラゴンボールZ セル / 悟天/トランクス") == ("trunks", "cel")
+    assert k("ドラゴンボールZ セル / 悟天") is None  # Goten alone is not followed
+    assert k("ドラゴンボールZ セル / 孫悟空/トランクス") == ("goku", "cel")
+    assert k("天空の城ラピュタ セル / パズー/シータ") == ("ghibli", "cel")
+    assert k("紅の豚 複製セル / ポルコ/カーチス") is None
+    assert k("おもひでぽろぽろ　トシオ　セル画　スタジオジブリ") == ("ghibli", "cel")
+    assert k("ロードス島戦記　セル画　スタジオジブリ") is None  # ジブリ alone is padding
+    assert franchise_of("Studio Ghibli Kiki's Delivery Service Cel", english=True) == "kiki"
+    # on eBay 2026-12-16 without the studio's name
+    title = "Only Yesterday Animation Anime Original Production Cel Painting E-5202"
+    assert franchise_of(title, english=True) == "ghibli"
+    assert franchise_of("Studio Ghibli Porco Rosso Production Cel", english=True) == "ghibli"
+
+
 def test_the_other_goku_and_cell_the_villain():
     assert k("劇場版 幻想魔伝 最遊記 Requiem 孫悟空 セル画", cat=False, yen=9000) is None
     assert k("悟空の大冒険 セル画 手塚治虫", cat=False, yen=9000) is None
