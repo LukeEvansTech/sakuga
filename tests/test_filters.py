@@ -124,30 +124,43 @@ def test_new_franchises_on_real_titles():
     assert k("となりのトトロ セル / サツキ/メイ/大トトロ", auction=True) == ("totoro", "cel")
 
 
-def test_trunks_and_the_other_ghibli_films():
-    # Mandarake auction and Yahoo titles seen 2026-12-16
+def test_trunks_is_followed_and_goten_is_not():
+    # Mandarake auction titles seen 2026-12-16
     assert k("ドラゴンボールZ セル / 悟天/トランクス") == ("trunks", "cel")
-    assert k("ドラゴンボールZ セル / 悟天") is None  # Goten alone is not followed
+    assert k("ドラゴンボールZ セル / 悟天") is None
     assert k("ドラゴンボールZ セル / 孫悟空/トランクス") == ("goku", "cel")
-    assert k("天空の城ラピュタ セル / パズー/シータ") == ("ghibli", "cel")
-    assert k("おもひでぽろぽろ　トシオ　セル画　スタジオジブリ") == ("ghibli", "cel")
-    assert k("ロードス島戦記　セル画　スタジオジブリ") is None  # ジブリ alone is padding
+
+
+def test_the_ghibli_films_followed():
     assert franchise_of("Studio Ghibli Kiki's Delivery Service Cel", english=True) == "kiki"
-    # on eBay 2026-12-16 without the studio's name
-    title = "Only Yesterday Animation Anime Original Production Cel Painting E-5202"
-    assert franchise_of(title, english=True) == "ghibli"
-    # three films the owner does not collect, whatever else the title says
-    assert k("紅の豚 セル / ポルコ・ロッソ") is None
-    assert franchise_of("Studio Ghibli Porco Rosso Production Cel", english=True) is None
-    assert franchise_of("Studio Ghibli Laputa Nausicaa Cel", english=True) == "ghibli"
-    # no cel was used in Spirited Away, so one is kept only as a confirmed limited edition
-    padded = classify("天空の城ラピュタ セル画 検 千と千尋の神隠し", yen=90000)
-    assert padded == {"franchise": "ghibli", "kind": "cel", "hinted": False}
+    # films the owner does not collect, in Japanese and English
+    for title in (
+        "天空の城ラピュタ セル / パズー/シータ",
+        "紅の豚 セル / ポルコ・ロッソ",
+        "おもひでぽろぽろ　トシオ　セル画　スタジオジブリ",
+        "ロードス島戦記　セル画　スタジオジブリ",  # ジブリ alone is padding
+        "Studio Ghibli Porco Rosso Production Cel",
+        "Studio Ghibli Laputa Castle in the Sky Cel",
+        "Only Yesterday Anime Original Production Cel",
+    ):
+        assert classify(title, yen=90000, english=title.isascii()) is None, title
+    for title in ("Studio Ghibli 紅の豚 Production Cel", "Studio Ghibli 平成狸合戦 Cel"):
+        assert franchise_of(title, english=True) is None, title
+    for film in ("ハウルの動く城", "天空の城ラピュタ"):
+        c = classify(f"{film} セル画 検 魔女の宅急便", yen=90000)
+        assert c == {"franchise": "kiki", "kind": "cel", "hinted": True}  # not kept unanswered
+    # the studio's name alone: kept only once the LLM has named the film
+    c = classify("Studio Ghibli Jiji Cel", yen=90000, english=True)
+    assert c == {"franchise": "ghibli", "kind": "cel", "hinted": True}
     assert k("魔女の宅急便 直筆 ハンドペイント セル画") == ("kiki", "cel")  # says only hand-painted
+    assert k("魔女の宅急便 セル画 千と千尋の神隠し") == ("kiki", "cel")  # padded with another film
     assert k("魔女の宅急便 セル画 スタジオジブリハンドペイ") == ("kiki", "reproduction")
+    # no cel was used in either film, so one is kept only as a confirmed limited edition
     for title in (
         "千と千尋の神隠し セル画",
+        "ハウルの動く城 セル画",
         "Spirited Away Studio Ghibli Cel",
+        "Howl's Moving Castle Cel",
         "Totoro Ghibli Museum Art Collection Cel Art Print 92/300",
     ):
         c = classify(title, yen=90000, english=title.isascii())

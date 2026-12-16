@@ -24,6 +24,26 @@ def test_a_reproduction_waits_for_its_photos_before_it_is_turned_down(env, monke
     assert db.one("SELECT ok FROM listings WHERE id = 'yahoo:r1'")["ok"] == 0
 
 
+def test_a_film_that_used_no_cels_waits_for_its_certificate_too(env, monkeypatch):
+    s, db = env
+    monkeypatch.setattr(sweep.images, "download", lambda *a, **k: ("h.jpg", "0f0f0f0f0f0f0f0f"))
+    no = _says(monkeypatch, {"kind": "cel", "franchise": "ghibli"})
+
+    def stored(title, photos, **raw_fields):
+        raw = Raw("ebay:h1", "eBay", title, "https://example.invalid/h", yen=90000, **raw_fields)
+        raw.lang, raw.photos = "en", photos
+        db.run("DELETE FROM listings WHERE id = 'ebay:h1'")
+        sweep.ingest(db, s, no, [raw], 200.0, False)
+        row = db.one("SELECT ok FROM listings WHERE id = 'ebay:h1'")
+        return row and row["ok"]
+
+    for title in ("Studio Ghibli Howl & Sophie Cel", "Studio Ghibli Howl & Sophie Cel Totoro"):
+        assert stored(title, None) is None, title
+        assert stored(title, []) == 0, title
+    # filed under another show: turned down at once, not asked about every sweep
+    assert stored("Anime Cel", None, hint="eva") == 0
+
+
 def test_a_second_look_still_needs_the_edition_confirmed(env, monkeypatch):
     s, db = env
     db.run(

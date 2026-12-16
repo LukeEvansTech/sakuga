@@ -95,6 +95,10 @@ def test_keep_rules():
         == "limited"
     )
     assert not keep("kiki", "cel", {"kind": "not_art", "ghibli_limited": True}).ok
+    # Found by the studio's name: a Kiki cel stays, one from a film that used no cels does not.
+    assert keep("ghibli", "cel", {"kind": "cel", "franchise": "kiki"}, True).kind == "cel"
+    assert not keep("ghibli", "cel", {"kind": "cel", "franchise": "ghibli"}, True).ok
+    assert not keep("kiki", "cel", {"kind": "cel", "franchise": "ghibli"}).ok  # a padded title
     assert not keep("kiki", "cel", {"kind": "reproduction", "ghibli_limited": False}).ok
     assert not keep("eva", "cel", {"kind": "reproduction", "ghibli_limited": True}).ok
 
