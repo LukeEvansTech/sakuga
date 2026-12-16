@@ -11,7 +11,7 @@ from sakuga.ledger import SITES, SiteLedger
 
 def _run(db, days_ago, dead=(), one_dead=""):
     run_id = runs.start(db)
-    when = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days_ago)
+    when = dt.datetime(2026, 1, 10, 12) - dt.timedelta(days=days_ago)  # midday: no clock change
     db.run("UPDATE runs SET started = ? WHERE id = ?", when.strftime("%Y-%m-%d %H:%M:%S"), run_id)
     for name, family, _ in sources.jobs() + ebay.jobs(ebay.Client("a", "b")):
         bad = family in dead or name == one_dead
