@@ -34,6 +34,10 @@ how to run it; this file holds what the code does not say.
   another show, a print or a reproduction, never add a franchise. Yahoo titles are padded with other shows'
   names, so a title's franchise stands only when the LLM names it too (`catalog.wrong_show`; Dragon Ball's
   the series counts, not the character: any Dragon Ball cel stands under broly, vegeta or goku). A Yahoo category's hint (`hinted`) needs the same.
+- **A Cel Club cel is never wanted** (owner's decision, 2026-12-16), Sega's printed Evangelion Cellu Club sheets above
+  all: no alert, no email, not in the catalogue. Sellers list them as a plain "cel", so the prompt in `llm.py` names
+  the set's pictures; add one there when a new one gets through, and try it on the accepted Evangelion cels first. GAINAX's numbered
+  reproductions are a different thing, and wanted.
 - **A verdict has one write.** Good or Bad on a cel goes through `votes.put` from the page, the phone and the
   signed links of emails sent before 2026-12-16 (new ones carry none), with a version (`vote_rev`) for the phone's stale check and the email's Undo. A cel rated
   bad leaves Today and the catalogue's For sale and No longer for sale; it is never deleted.
