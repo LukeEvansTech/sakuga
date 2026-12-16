@@ -120,6 +120,9 @@ def test_trunks_and_the_other_ghibli_films():
     assert k("おもひでぽろぽろ　トシオ　セル画　スタジオジブリ") == ("ghibli", "cel")
     assert k("ロードス島戦記　セル画　スタジオジブリ") is None  # ジブリ alone is padding
     assert franchise_of("Studio Ghibli Kiki's Delivery Service Cel", english=True) == "kiki"
+    # on eBay 2026-12-16 without the studio's name
+    title = "Only Yesterday Animation Anime Original Production Cel Painting E-5202"
+    assert franchise_of(title, english=True) == "ghibli"
     assert franchise_of("Studio Ghibli Porco Rosso Production Cel", english=True) == "ghibli"
 
 

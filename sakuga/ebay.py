@@ -3,7 +3,7 @@
 Searched on the UK marketplace, so every price comes back in pounds (converted for sellers
 abroad). eBay's search for a franchise and "cel" spreads over many categories; the cels sit in
 Animation Art (1529) and Other Animation Merchandise (69528), and a search takes one category,
-so each search runs in each of the two (80 searches a sweep).
+so each search runs in each of the two (96 searches a sweep).
 """
 
 from __future__ import annotations

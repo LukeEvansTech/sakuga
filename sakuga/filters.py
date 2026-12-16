@@ -172,6 +172,8 @@ FRANCHISES: dict[str, dict[str, Any]] = {
             "pom poko",
             "whisper of the heart",
             "grave of the fireflies",
+            "only yesterday",
+            "ocean waves",
         ],
         "buyee": [
             "ナウシカ",
@@ -194,7 +196,17 @@ FRANCHISES: dict[str, dict[str, Any]] = {
             "火垂るの墓 セル画",
         ],
         "ebay": "ghibli",
-        "ebay_also": ["nausicaa", "laputa", "castle in the sky", "porco rosso", "pom poko"],
+        "ebay_also": [
+            "nausicaa",
+            "laputa",
+            "castle in the sky",
+            "porco rosso",
+            "pom poko",
+            "only yesterday",
+            "ocean waves",
+            "whisper of the heart",
+            "grave of the fireflies",
+        ],
         "genga": False,
     },
 }
