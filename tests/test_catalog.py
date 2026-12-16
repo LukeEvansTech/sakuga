@@ -83,6 +83,17 @@ def test_keep_rules():
     for kind in ("reproduction", "print", "cel"):
         limited = keep("kiki", "cel", {"kind": kind, "ghibli_limited": True})
         assert limited.ok and limited.kind == "limited" and not limited.gainax
+    # A title that says reproduction needs the edition confirmed, whatever kind the LLM gives.
+    assert not keep("kiki", "reproduction", {"kind": "cel", "franchise": "kiki"}, True).ok
+    assert (
+        keep(
+            "kiki",
+            "reproduction",
+            {"kind": "cel", "franchise": "kiki", "ghibli_limited": True},
+            True,
+        ).kind
+        == "limited"
+    )
     assert not keep("kiki", "cel", {"kind": "not_art", "ghibli_limited": True}).ok
     assert not keep("kiki", "cel", {"kind": "reproduction", "ghibli_limited": False}).ok
     assert not keep("eva", "cel", {"kind": "reproduction", "ghibli_limited": True}).ok

@@ -24,10 +24,15 @@ def test_real_cels_pass():
 
 
 def test_a_ghibli_reproduction_waits_for_the_llm():
-    c = classify("紅の豚 複製セル / ポルコ/カーチス", yen=50000)
-    assert c == {"franchise": "ghibli", "kind": "cel", "hinted": True}
+    for t in (
+        "魔女の宅急便 複製セル / キキ",
+        "魔女の宅急便 複製　セル画 17/20",
+        "Totoro Ghibli Museum Art Collection Cel Reproduction 92/300",
+    ):
+        c = classify(t, yen=50000, english=t.isascii())
+        assert c and c["kind"] == "reproduction" and c["hinted"], t
     assert classify("カウボーイビバップ 複製セル", yen=50000) is None
-    assert classify("紅の豚 複製原画", yen=50000) is None
+    assert classify("魔女の宅急便 複製原画", yen=50000) is None
 
 
 def test_gainax_limited_repro_is_its_own_kind():
@@ -148,7 +153,6 @@ def test_the_other_goku_and_cell_the_villain():
 
 def test_new_franchise_prints_dropped():
     for t in (
-        "魔女の宅急便　セル画　実寸レプリカ",
         "【激レア】ドラゴンボールZ　孫悟空 界王拳　セル画アートシート　鳥山明",
         "フュージョンワールド 破壊王子 SR ベジータ パラレル セル画　4枚",
         "魔女の宅急便他 アニメセル画販売会 限定ハガキ 4枚 非売品物",

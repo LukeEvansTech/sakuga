@@ -183,7 +183,9 @@ def gather_photos(page, db: DB, raws: list[Raw]) -> None:
                 raw.lang == "en",
                 raw.hint,
             )
-        ) and not c["hinted"]:
+        ) and (
+            c["kind"] == "reproduction" or not c["hinted"]
+        ):  # its certificate is a later photo
             # A hinted one waits for its verdict on the main photo; once stored it joins the queue,
             # so an unanswered one never holds the page budget sweep after sweep.
             todo.append(("", raw))
@@ -400,9 +402,10 @@ def ingest(
                 # An accepted listing joining a cel hidden on a second look brings it back, as it now reads.
                 db.run(
                     "UPDATE cels SET last_seen=?, available=1,"
-                    " kind = CASE WHEN rejected THEN ? ELSE kind END,"
+                    " kind = CASE WHEN rejected OR ? THEN ? ELSE kind END,"
                     " gainax = CASE WHEN rejected THEN ? ELSE gainax END, rejected=0 WHERE id=?",
                     t,
+                    k.kind == "limited",  # one sighting's seal or certificate settles it
                     k.kind,
                     int(k.gainax),
                     cel_id,
