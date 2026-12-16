@@ -19,6 +19,7 @@ from . import catalog, ebay, filters, images, mail, sources, votes
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
+from .ledger import SiteLedger
 from .llm import LLM, TASTE
 from .sources import UA, Raw, jobs, mercari_available, more_photos
 
@@ -879,7 +880,7 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
         # The alert's words: a search's own error can quote an address.
         why = None if read_ok else f"none of the {len(tried)} searches worked"
         told, sent = s.common if notify_on else None, "; ".join(alerts)
-        status = runs.finish(db, run_id, alerts=sent, error=why, common=told, noun="sweep")
+        status = SiteLedger().finish(db, run_id, alerts=sent, error=why, common=told, noun="sweep")
         log.info(
             "sweep %d %s: %d listings, %d kept, %d new cels, %d LLM calls",
             run_id,
