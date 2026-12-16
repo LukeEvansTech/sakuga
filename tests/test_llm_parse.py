@@ -9,8 +9,14 @@ from sakuga.llm import _parse
     [
         ('{"kind": "cel", "notes": "ok"}', {"kind": "cel", "notes": "ok"}),
         # Seen live on 2026-12-16, in one answer of ten: complete, then a stray comma and quote.
-        ('{"kind":"print","notes":"A sheet.","}', {"kind": "print", "notes": "A sheet."}),
-        ('{"kind": "reproduction","}', None),  # no flags: asked again, never taken as it is
+        (
+            '{"kind":"print","gainax_limited":false,"cel_club":true,"notes":"A sheet.","}',
+            {"kind": "print", "gainax_limited": False, "cel_club": True, "notes": "A sheet."},
+        ),
+        (
+            '{"kind": "reproduction", "notes": "No. 4/100","}',
+            None,
+        ),  # no flags: asked again, never taken as it is
         ('{"notes": "ends in a comma,"}', {"notes": "ends in a comma,"}),
         ('{"kind": "cel", "notes": "cut o', None),
         ("no answer", None),

@@ -117,7 +117,7 @@ def _parse(text: str) -> dict | None:
             v = json.loads(re.sub(r',\s*"?\s*\}$', "}", m.group(0)))
         except json.JSONDecodeError:
             return None
-        if "notes" not in v:  # the last field asked for: without it the answer is not complete
+        if not {"gainax_limited", "cel_club", "notes"} <= v.keys():  # not complete: asked again
             return None
     return v if isinstance(v, dict) else None
 
