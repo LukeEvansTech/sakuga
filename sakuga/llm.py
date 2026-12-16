@@ -49,8 +49,9 @@ Definitions:
   white uniform with orange stripes; Shinji, Toji in tears and Kensuke at a door; Asuka and Hikari at sunset; Rei
   in profile beside an Eva's head; Rei smiling, dark background; Misato drinking from a can. Exactly one of
   these, in full colour and covering the whole sheet, is cel_club even if the line is hidden or too small to
-  read; they sell for under ¥25,000. Any other picture, or a figure with bare film or white around it, a
-  handwritten cut number or peg holes, is not: there a missing cut number is no sign of Cel Club.
+  read; they sell for under ¥25,000. With no name, seal or printed line in sight, any other picture, or a
+  figure with bare film or white around it, a handwritten cut number or peg holes, is not: there a missing cut
+  number is no sign of Cel Club.
 - not_art: figures, books, goods, anything else.
 - franchise: {franchise_names}.
 - broly, vegeta and goku are Dragon Ball's Broly (ブロリー), Vegeta (ベジータ) and Son Goku (孫悟空) only;
@@ -108,14 +109,17 @@ def _parse(text: str) -> dict | None:
     m = re.search(r"\{.*\}", text, re.S)
     if not m:
         return None
-    # The model often ends a complete answer with a stray comma and quote: {"notes": "...","}
-    for answer in (m.group(0), re.sub(r',\s*"?\s*\}$', "}", m.group(0))):
+    try:
+        v = json.loads(m.group(0))
+    except json.JSONDecodeError:
+        # The model often ends a complete answer with a stray comma and quote: {"notes": "...","}
         try:
-            v = json.loads(answer)
+            v = json.loads(re.sub(r',\s*"?\s*\}$', "}", m.group(0)))
         except json.JSONDecodeError:
-            continue
-        return v if isinstance(v, dict) else None
-    return None
+            return None
+        if "notes" not in v:  # the last field asked for: without it the answer is not complete
+            return None
+    return v if isinstance(v, dict) else None
 
 
 class LLM:

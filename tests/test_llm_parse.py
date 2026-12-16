@@ -10,7 +10,7 @@ from sakuga.llm import _parse
         ('{"kind": "cel", "notes": "ok"}', {"kind": "cel", "notes": "ok"}),
         # Seen live on 2026-12-16, in one answer of ten: complete, then a stray comma and quote.
         ('{"kind":"print","notes":"A sheet.","}', {"kind": "print", "notes": "A sheet."}),
-        ('{"same": true,}', {"same": True}),
+        ('{"kind": "reproduction","}', None),  # no flags: asked again, never taken as it is
         ('{"notes": "ends in a comma,"}', {"notes": "ends in a comma,"}),
         ('{"kind": "cel", "notes": "cut o', None),
         ("no answer", None),
