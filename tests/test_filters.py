@@ -143,6 +143,8 @@ def test_trunks_and_the_other_ghibli_films():
     # no cel was used in Spirited Away, so one is kept only as a confirmed limited edition
     padded = classify("天空の城ラピュタ セル画 検 千と千尋の神隠し", yen=90000)
     assert padded == {"franchise": "ghibli", "kind": "cel", "hinted": False}
+    assert k("魔女の宅急便 直筆 ハンドペイント セル画") == ("kiki", "cel")  # says only hand-painted
+    assert k("魔女の宅急便 セル画 スタジオジブリハンドペイ") == ("kiki", "reproduction")
     for title in (
         "千と千尋の神隠し セル画",
         "Spirited Away Studio Ghibli Cel",

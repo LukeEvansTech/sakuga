@@ -247,7 +247,7 @@ NO_CELS = re.compile(r"千と千尋|spirited away", re.I)
 
 # The names Ghibli sells its editions under.
 EDITION = re.compile(
-    r"ghibli museum|art of ghibli|art collection|cel art print|アート\s*オブ\s*ジブリ|ハンドペイント|ジブリ美術館",
+    r"ghibli museum|art of ghibli|art collection|cel art print|アート\s*オブ\s*ジブリ|ジブリ\s*ハンドペイ|ジブリ美術館",
     re.I,
 )
 
