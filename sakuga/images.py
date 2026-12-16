@@ -70,8 +70,18 @@ def distance(a: str, b: str) -> int:
 
 def fetch(url: str, referer: str = "") -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": referer or url})
-    with urllib.request.urlopen(req, timeout=30) as r:  # nosec B310: marketplace image URLs only
-        return r.read(8_000_000)
+    for last in (False, True):
+        try:
+            with urllib.request.urlopen(
+                req, timeout=30
+            ) as r:  # nosec B310: marketplace image URLs only
+                return r.read(8_000_000)
+        except OSError as e:
+            # once more, as the next sweep is after the email: a cel with no photo matches no relist
+            if last or getattr(e, "code", 500) < 500:
+                raise
+            time.sleep(2)
+    raise AssertionError("unreachable")
 
 
 def larger(url: str) -> str:

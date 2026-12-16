@@ -28,7 +28,7 @@ from fieldkit import metrics, pages, runs, scheduler
 from pydantic import BaseModel
 
 from . import mail, sweep, votes
-from .catalog import site
+from .catalog import BEST_FIRST, ended, site
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
@@ -91,7 +91,7 @@ def tile_days(c: dict, new: bool = False) -> str | None:
     ``new`` is the tile's grid flag (new, or new if for sale)."""
     if not c["available"] or new:
         return None
-    return " · ".join(p for p in (f"{c['days']}d", ends_words(c.get("ends"))) if p)
+    return " · ".join(p for p in (f"{c['days']}d", c["ends_text"]) if p)
 
 
 def ends_words(ends: str | None) -> str | None:
@@ -159,12 +159,13 @@ def cel_view(db: DB, row) -> dict:
     listings = [
         dict(r)
         for r in db.all(
-            "SELECT * FROM listings WHERE cel_id = ? AND ok = 1 ORDER BY active DESC, yen IS NULL, yen",
+            f"SELECT * FROM listings l WHERE cel_id = ? AND ok = 1 ORDER BY {BEST_FIRST}",  # nosec B608
             row["id"],
         )
     ]
     live = [x for x in listings if x["active"]]
-    best = live[0] if live else (listings[0] if listings else {})
+    running = [x for x in live if not ended(x["info"], x["ends"])]
+    best = listings[0] if listings else {}
     c = dict(row)
     c.update(
         listings=listings,
@@ -174,16 +175,15 @@ def cel_view(db: DB, row) -> dict:
         label=FRANCHISES.get(row["franchise"], {}).get("label", row["franchise"]),
         title=row["title_en"] or row["title_jp"],
         code=f"{CODES.get(best.get('source', ''), '–')}-{row['id']:04d}",
-        ends=min((x["ends"] for x in live if x.get("ends")), default=None),
     )
+    ends = min((x["ends"] for x in running if x["ends"]), default=None)
+    c["ends_text"] = "end time passed" if live and not running else ends_words(ends)
     c.update(
         tile_kind=None if row["kind"] == "cel" else row["kind"],  # a plain cel says nothing
         gainax_word=GAINAX if row["gainax"] else None,
         kind_text=row["kind"].capitalize() + (f", {GAINAX_KIND}" if row["gainax"] else ""),
         on_market=" · ".join(
-            p
-            for p in (pages.count(c["days"], "day"), row["available"] and ends_words(c["ends"]))
-            if p
+            p for p in (pages.count(c["days"], "day"), row["available"] and c["ends_text"]) if p
         ),
     )
     return c
@@ -218,21 +218,21 @@ def catalogue_where(f: dict) -> tuple[str, list]:
 def catalogue_rows(db: DB, f: dict, limit: int = -1, offset: int = 0) -> list:
     """The cels the catalogue shows for filter ``f``, in its sort; ``limit`` -1 is all."""
     where, args = catalogue_where(f)
-    # The live price, or for a cel no longer for sale its last known one.
+    # The price the card shows, so none where it shows none.
     price = (
-        "COALESCE((SELECT MIN(l.yen) FROM listings l WHERE l.cel_id = c.id AND l.ok = 1"
-        " AND l.active = 1), (SELECT MIN(l.yen) FROM listings l WHERE l.cel_id = c.id"
-        " AND l.ok = 1))"
+        "(SELECT l.yen FROM listings l WHERE l.cel_id = c.id AND l.ok = 1"
+        f" ORDER BY {BEST_FIRST} LIMIT 1)"
     )
     ends = (
-        "(SELECT MIN(l.ends) FROM listings l WHERE l.cel_id = c.id AND l.ok = 1 AND l.active = 1)"
+        "(SELECT MIN(l.ends) FROM listings l WHERE l.cel_id = c.id AND l.ok = 1 AND l.active = 1"
+        " AND NOT ended(l.info, l.ends))"
     )
     order = {
         "newest": "c.first_seen DESC",
         "longest": "c.first_seen ASC",
         "price": f"{price} IS NULL, {price} ASC",
         "price_desc": f"{price} DESC",
-        "ending": f"{ends} IS NULL, {ends} ASC",  # no end (a fixed price) comes last
+        "ending": f"{ends} IS NULL, {ends} ASC",  # no end (a fixed price, or over) comes last
         # your own Good first, then the model's guess; one it never scored counts as "cannot tell"
         "match": f"(c.vote IS 'good') DESC, (c.vote IS 'bad'), COALESCE({votes.LIKED}, 1) DESC, c.first_seen DESC",
     }.get(f["sort"], "c.first_seen DESC")
@@ -367,7 +367,8 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
 
     tpl.env.filters.update(yen=yen, gbp=gbp, in_gbp=in_gbp)
     pages.register(tpl.env, "sakuga", TABS, home="/today", tz=s.common.timezone)
-    fkmail.open_page(app, tpl)  # the email's "Open in Sakuga"
+    # the first phone app that opens the link; until one calls, the page opens
+    fkmail.open_page(app, tpl, db=db, since="0.5.0")  # the email's "Open in Sakuga"
     tpl.env.globals.update(
         states=STATES,
         tile_days=tile_days,

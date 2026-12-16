@@ -60,7 +60,6 @@ def collect(
     partial: set[str] = set()
     checked: dict[str, bool | None] = {}
     client = ebay_client(s)
-    todo = search_jobs(s, client) if ebay.due(db, run_id, s.common.timezone) else jobs()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=s.headless)
         try:
@@ -68,7 +67,7 @@ def collect(
                 locale="ja-JP", user_agent=UA, viewport={"width": 1366, "height": 900}
             )
             page = ctx.new_page()
-            for name, family, fn in todo:
+            for name, family, fn in search_jobs(s, client):
                 started, got, err = time.monotonic(), None, ""
                 for attempt in range(1, s.tries + 1):
                     try:
@@ -154,7 +153,7 @@ FIRST_FRANCHISES = ("broly", "fma", "eva", "pokemon")
 ALL_SOURCES = (*FIRST_SOURCES, "eBay")
 
 
-MAX_PHOTO_PAGES = 40  # item pages opened per sweep for photos; the rest wait a sweep
+MAX_PHOTO_PAGES = 200  # item pages opened per sweep for photos; the rest wait a sweep
 
 
 def gather_photos(page, db: DB, raws: list[Raw]) -> None:
@@ -543,7 +542,7 @@ def recheck_dragon_ball(db: DB) -> int:
     return len(rows)
 
 
-MAX_BACKFILL = 10
+MAX_BACKFILL = 50
 
 
 def backfill(db: DB, llm: LLM, s: Settings, limit: int = MAX_BACKFILL) -> int:
@@ -770,8 +769,8 @@ def _instant(db: DB, s: Settings) -> list[str]:
     ):
         cel_id = cel["id"]
         lst = db.one(
-            "SELECT source, yen, gbp FROM listings WHERE cel_id = ? AND ok = 1"
-            " ORDER BY active DESC, first_seen LIMIT 1",
+            "SELECT source, yen, gbp FROM listings l WHERE cel_id = ? AND ok = 1"
+            f" ORDER BY {catalog.BEST_FIRST} LIMIT 1",  # nosec B608
             cel_id,
         )
         price = price_text(lst["yen"], lst["gbp"]) if lst else ""
@@ -822,7 +821,7 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
     run_id = 0
     try:
         run_id = runs.start(db, trigger)
-        model.taste = votes.taste(db, TASTE)  # what he rated good and bad, for the model's "liked"
+        model.taste = votes.taste(db, TASTE)  # the cels rated good and bad, for the model's "liked"
         raws, failed, partial, checked = collect(s, db, run_id, to_check(db))
         tried = db.all("SELECT name, count, partial FROM run_sources WHERE run_id = ?", run_id)
         read_ok = {r["name"] for r in tried if r["count"] is not None}
@@ -846,9 +845,8 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
         recheck_wrong_show(db)
         backfill(db, model, s)
         reconcile_hidden(db)
-        # A source not searched this sweep (eBay most times) proves nothing about its listings.
-        names = {r["name"] for r in tried}
-        unsearched = set(ALL_SOURCES) - {fam for name, fam, _ in search_jobs(s) if name in names}
+        # A source not searched at all (eBay without keys) proves nothing about its listings.
+        unsearched = set(ALL_SOURCES) - families
         retire(db, got["seen"], failed | unsearched, partial, checked)
         if pruned := images.prune_large(db, s.img_dir):
             log.info("deleted the large copy of %d photos of cels long gone", pruned)
@@ -861,7 +859,7 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
             db.put("baselined_sources", sorted(set(known) | done))
         # Only whole reads count: a search stopped at its page cap left listings unseen.
         whole = {r["name"] for r in tried if r["count"] is not None and not r["partial"]}
-        names = {name for name, _, _ in search_jobs(s)}  # eBay's too, searched this time or not
+        names = {name for name, _, _ in search_jobs(s)}
         # Mandarake's two lists hold every franchise's cels and often stop at their cap, so for them
         # a read is enough: requiring a whole one would keep a new franchise quiet for good.
         # Reads add up across sweeps while any franchise is quiet: one failing search a sweep is enough.
@@ -944,8 +942,8 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
     facts = []
     for c in cels[:3]:
         lst = db.one(
-            "SELECT source, yen, gbp FROM listings WHERE cel_id = ? AND ok = 1"
-            " ORDER BY active DESC, first_seen LIMIT 1",
+            "SELECT source, yen, gbp FROM listings l WHERE cel_id = ? AND ok = 1"
+            f" ORDER BY {catalog.BEST_FIRST} LIMIT 1",  # nosec B608
             c["id"],
         )
         name = (c["title_en"] or c["title_jp"])[:60]

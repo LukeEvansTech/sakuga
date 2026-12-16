@@ -7,7 +7,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 from fieldkit import notify, runs
-from sakuga import catalog, config, sweep, web
+from sakuga import catalog, config, mail, sweep, web
 from sakuga.db import DB
 from sakuga.llm import LLM
 from sakuga.sources import Raw
@@ -905,6 +905,41 @@ def test_ending_soonest_puts_the_nearest_end_first_and_no_end_last(env):
     assert " · " not in web.tile_days(views[2])
     assert views[3]["on_market"].endswith(" · ends in 5 h")
     assert web.ends_words(later(seconds=-5)) == "ending now"
+
+
+def test_an_auction_past_its_end_says_so_and_hides_no_other(env):
+    _, db = env
+    db.run("UPDATE cels SET available = 1, rejected = 0")
+    db.run("UPDATE listings SET active = 0, ok = 1, ends = NULL")
+
+    def put(lid, cel, info, yen, **end):
+        db.run(
+            "INSERT INTO listings (id, source, cel_id, title, url, franchise, kind, info, yen, auction, ok, active, ends,"
+            " first_seen, last_seen) VALUES (?, 'Yahoo', ?, 't', 'u', 'goku', 'cel', ?, ?, 1, 1, 1, ?, ?, ?)",
+            *(lid, cel, info, yen, later(**end), T, T),
+        )
+
+    put("yahoo:over", 1, "残り時間 3時間", 30000, hours=-3)
+    put("yahoo:day", 2, "残り時間 1日", 20000, hours=-3)  # whole days: up to 21 hours may be left
+    put("yahoo:other", 3, "残り時間 3時間", 10000, hours=-3)
+    put("yahoo:runs", 3, "残り時間 5時間", 150000, hours=5, minutes=30)
+    rows = web.catalogue_rows(db, web.DEFAULTS | {"sort": "ending"})
+    assert [r["id"] for r in rows][:3] == [2, 3, 1]
+    said = {r["id"]: web.cel_view(db, r)["ends_text"] for r in rows}
+    assert said == {1: "end time passed", 2: "ending now", 3: "ends in 5 h"} | {
+        k: None for k in said if k > 3
+    }
+    by_price = web.catalogue_rows(db, web.DEFAULTS | {"sort": "price_desc"})
+    view = web.cel_view(db, by_price[0])
+    assert by_price[0]["id"] == 3 and view["best"]["yen"] == 150000
+    assert view["listings"][0]["id"] == "yahoo:runs"  # the phone's button opens the first
+    db.run("UPDATE cels SET baseline = 0 WHERE id = 3")
+    (told,) = [x for x in mail.gather(db)["cels"] if x["id"] == 3]
+    assert told["yen"] == 150000 and [p[1] for p in told["places"]] == ["¥150,000"]
+    db.run("UPDATE listings SET yen = NULL WHERE id = 'yahoo:runs'")  # no price: last either way
+    for sort in ("price", "price_desc"):
+        order = [r["id"] for r in web.catalogue_rows(db, web.DEFAULTS | {"sort": sort})]
+        assert order.index(3) > max(order.index(1), order.index(2))
 
 
 def test_a_listing_ends_by_when_its_row_was_read_not_when_it_was_stored(env):

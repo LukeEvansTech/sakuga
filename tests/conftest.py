@@ -4,6 +4,7 @@ import datetime as dt
 import os
 
 import pytest
+from fieldkit import clients
 from sakuga import config
 from sakuga.db import DB
 
@@ -16,6 +17,7 @@ def clean_env(monkeypatch):
     """No test uses the keys, channels or SAKUGA_* settings of the shell it was started in."""
     for k in [k for k in os.environ if k.startswith(("SAKUGA_", "APNS_", "APPRISE_", "EBAY_"))]:
         monkeypatch.delenv(k)
+    clients.reset()  # the phones an earlier test called as, which /metrics counts
 
 
 @pytest.fixture

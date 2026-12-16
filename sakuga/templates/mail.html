@@ -2,10 +2,9 @@
    link(path) -> absolute URL, d from fieldkit.design.mail. #}
 {% import "fieldkit_mail.html" as m %}
 {% call m.frame(d, subject, heading, summary, g.now.strftime('%a %-d %b'), src("icon"), open=open) %}
-  {% if not g.runs or g.bad_runs %}{{ m.note(d, health, "bad") }}{% endif %}
   {% for cel in g.cels %}
     {{ m.item(d, (cel.title or '') | trim or cel.code, link('/cel/' ~ cel.id), src(cel.image), price(cel), facts(cel), "Open cel",
               status="GAINAX limited" if cel.gainax else "", tone="warn", big=true, places=cel.places) }}
   {% endfor %}
-  {{ m.end(d, coverage, link("/today"), "Open Sakuga") }}
+  {{ m.end(d, [], link("/today"), "Open Sakuga") }}
 {% endcall %}

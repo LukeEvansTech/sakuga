@@ -157,6 +157,11 @@ def ended(info: str | None, earliest: str | None) -> bool:
     return latest < dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
 
 
+# A cel's listings, as SQL, the one every page, alert and email quotes first: the cheapest running one, then an auction past its
+# end (it stays until the next sweep, up to twelve hours), then one no longer for sale.
+BEST_FIRST = "l.active DESC, l.active AND ended(l.info, l.ends), l.yen IS NULL, l.yen"
+
+
 def site(source: str) -> str:
     """Where a sighting's link opens: Yahoo's listings open on Buyee."""
     return "Buyee" if source == "Yahoo" else source
