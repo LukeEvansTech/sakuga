@@ -12,7 +12,7 @@ from sakuga import ebay, sweep
 
 
 # a 500 costs one more call, the retry
-@pytest.mark.parametrize("code, calls, read", [(429, 2, 1), (500, 77, 76)])
+@pytest.mark.parametrize("code, calls, read", [(429, 2, 1), (500, 81, 80)])
 def test_a_429_ends_ebay_for_the_sweep(env, monkeypatch, caplog, code, calls, read):
     s, db = env
     s = dataclasses.replace(s, ebay_client_id="id", ebay_client_secret="secret", tries=3)
@@ -36,7 +36,7 @@ def test_a_429_ends_ebay_for_the_sweep(env, monkeypatch, caplog, code, calls, re
     _, failed, _, _ = sweep.collect(s, db, rid)
     rows = db.all("SELECT count FROM run_sources WHERE run_id = ?", rid)
     # the searches never asked are failures, so no listing is retired
-    assert (len(rows), sum(r["count"] is not None for r in rows)) == (76, read)
+    assert (len(rows), sum(r["count"] is not None for r in rows)) == (80, read)
     assert failed == ({"eBay"} if code == 429 else set())
     assert len(asked) == calls
     assert f"{len(asked)} eBay calls" in caplog.text

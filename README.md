@@ -30,7 +30,7 @@ digest (08:00)       ─▶ one alert for the cels first seen since the last dig
   `sakuga/filters.py`. On Yahoo each is a keyword search inside セル画, and where Yahoo has the
   franchise's own セル画 sub-category (Evangelion, Kiki, Mononoke, Bebop) that is read whole too, which
   finds titles the keywords miss (a typo, no name). Such a listing is catalogued only when the LLM names
-  the same franchise from the photo, as the categories hold misfiled listings.
+  the same franchise (or, for Ghibli's films and Dragon Ball, another of the same family) from the photo, as the categories hold misfiled listings.
 
 ## Run it
 

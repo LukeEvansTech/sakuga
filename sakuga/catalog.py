@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import Callable
 
-from .filters import FRANCHISES
+from .filters import FRANCHISES, GHIBLI
 from .images import distance
 
 # pHash Hamming distances, measured on real listing photos (2026-11-05): a relist's re-upload, half
@@ -59,8 +59,6 @@ def keep(franchise: str, regex_kind: str, verdict: dict | None, hinted: bool = F
 
 # The check is the series, never the character: any Dragon Ball cel stands under Broly, Vegeta, Goku or Trunks.
 DRAGON_BALL = {"broly", "dragonball"} | {k for k, f in FRANCHISES.items() if f.get("dragonball")}
-# The same for Ghibli's films: the LLM took a Laputa embrace for Mononoke's (2026-12-16), and all are wanted.
-GHIBLI = {"kiki", "mononoke", "totoro", "ghibli"}
 
 
 def wrong_show(franchise: str, verdict: dict, hinted: bool = False) -> str:
@@ -71,7 +69,7 @@ def wrong_show(franchise: str, verdict: dict, hinted: bool = False) -> str:
     having seen the photos, names it too. Any Dragon Ball cel stands under any of its four franchises,
     whichever characters it shows, and any Ghibli film's under any of Ghibli's. A verdict from before
     the field existed has no say on a title match; a hinted franchise (the Yahoo category's alone) needs
-    the LLM to name it.
+    the LLM to name it or another of its family.
     """
     named = verdict.get("franchise") or ""
     if named == franchise or not (named or hinted):

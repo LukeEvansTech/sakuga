@@ -194,7 +194,7 @@ FRANCHISES: dict[str, dict[str, Any]] = {
             "火垂るの墓 セル画",
         ],
         "ebay": "ghibli",
-        "ebay_also": ["nausicaa", "laputa", "porco rosso", "pom poko"],
+        "ebay_also": ["nausicaa", "laputa", "castle in the sky", "porco rosso", "pom poko"],
         "genga": False,
     },
 }
@@ -231,10 +231,17 @@ REPRO_CEL = re.compile(
 )
 
 
+# One family, like Dragon Ball: the LLM took a Laputa embrace for Mononoke's (2026-12-16), and all are wanted.
+GHIBLI = {"kiki", "mononoke", "totoro", "ghibli"}
+
+
 def scope(key: str) -> tuple[str, ...]:
     """The franchises one cel may be filed under: Broly, Vegeta, Goku and Trunks share Dragon Ball cels (a
     cel of both is Vegeta by one title, Goku by another), so a relist is matched across all four.
+    Ghibli's films likewise: one title names the film, another only the studio.
     """
+    if key in GHIBLI:
+        return tuple(k for k in FRANCHISES if k in GHIBLI)
     if FRANCHISES[key].get("dragonball"):
         return tuple(k for k, f in FRANCHISES.items() if f.get("dragonball"))
     return (key,)
