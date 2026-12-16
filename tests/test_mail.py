@@ -244,8 +244,11 @@ def test_the_emails_button_opens_today_in_the_app_or_on_the_page(mailed):
     path = re.search(r'href="[^"]*?(/open\?[^"]+)"', html)[1].replace("&amp;", "&")
     web = TestClient(create_app(s, db), base_url=s.common.public_url, follow_redirects=False)
     assert web.get(path).headers["location"] == "/today"
-    phone = web.get(path, headers={"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2)"})
-    assert phone.headers["location"] == "sakuga://open?path=today"
+    safari = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2)"}
+    assert web.get(path, headers=safari).headers["location"] == "/today"  # no phone app has called
+    for version, to in (("0.4.0", "/today"), ("0.5.0", "sakuga://open?path=today")):
+        web.get("/api/v1/status", headers={"User-Agent": f"Sakuga/{version} (14; iOS 27.2)"})
+        assert web.get(path, headers=safari).headers["location"] == to
 
 
 def test_the_email_says_nothing_of_sweeps_or_searches(mailed):

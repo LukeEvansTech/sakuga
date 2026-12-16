@@ -164,7 +164,10 @@ def cel_view(db: DB, row) -> dict:
         )
     ]
     live = [x for x in listings if x["active"]]
-    best = live[0] if live else (listings[0] if listings else {})
+    # An auction past its end stays until the next sweep, up to twelve hours: its price and end say
+    # nothing of the cel's other listings, and a cel with no other listing says so.
+    running = [x for x in live if not ended(x["info"], x["ends"])]
+    best = next(iter(running or live or listings), {})
     c = dict(row)
     c.update(
         listings=listings,
@@ -175,9 +178,6 @@ def cel_view(db: DB, row) -> dict:
         title=row["title_en"] or row["title_jp"],
         code=f"{CODES.get(best.get('source', ''), '–')}-{row['id']:04d}",
     )
-    # An auction past its end stays until the next sweep, up to twelve hours: its end says nothing
-    # of the cel's other listings, and a cel with no other listing says so.
-    running = [x for x in live if not ended(x["info"], x["ends"])]
     ends = min((x["ends"] for x in running if x["ends"]), default=None)
     c["ends_text"] = "end time passed" if live and not running else ends_words(ends)
     c.update(
@@ -220,16 +220,14 @@ def catalogue_where(f: dict) -> tuple[str, list]:
 def catalogue_rows(db: DB, f: dict, limit: int = -1, offset: int = 0) -> list:
     """The cels the catalogue shows for filter ``f``, in its sort; ``limit`` -1 is all."""
     where, args = catalogue_where(f)
-    # The live price, or for a cel no longer for sale its last known one.
+    live = "FROM listings l WHERE l.cel_id = c.id AND l.ok = 1 AND l.active = 1"
+    running = f"{live} AND NOT ended(l.info, l.ends)"
+    # The price the card shows: of what is running, else of an auction just over, else the last known.
     price = (
-        "COALESCE((SELECT MIN(l.yen) FROM listings l WHERE l.cel_id = c.id AND l.ok = 1"
-        " AND l.active = 1), (SELECT MIN(l.yen) FROM listings l WHERE l.cel_id = c.id"
-        " AND l.ok = 1))"
+        f"COALESCE((SELECT MIN(l.yen) {running}), (SELECT MIN(l.yen) {live}),"
+        " (SELECT MIN(l.yen) FROM listings l WHERE l.cel_id = c.id AND l.ok = 1))"
     )
-    ends = (
-        "(SELECT MIN(l.ends) FROM listings l WHERE l.cel_id = c.id AND l.ok = 1 AND l.active = 1"
-        " AND NOT ended(l.info, l.ends))"
-    )
+    ends = f"(SELECT MIN(l.ends) {running})"
     order = {
         "newest": "c.first_seen DESC",
         "longest": "c.first_seen ASC",
@@ -370,7 +368,8 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
 
     tpl.env.filters.update(yen=yen, gbp=gbp, in_gbp=in_gbp)
     pages.register(tpl.env, "sakuga", TABS, home="/today", tz=s.common.timezone)
-    fkmail.open_page(app, tpl)  # the email's "Open in Sakuga"
+    # the first phone app that opens the link; until one calls, the page opens
+    fkmail.open_page(app, tpl, db=db, since="0.5.0")  # the email's "Open in Sakuga"
     tpl.env.globals.update(
         states=STATES,
         tile_days=tile_days,
