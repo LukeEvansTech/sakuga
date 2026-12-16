@@ -245,10 +245,24 @@ LEFT_OUT = re.compile(
 NO_CELS = re.compile(r"千と千尋|spirited away", re.I)
 
 
+# The names Ghibli sells its editions under.
+EDITION = re.compile(
+    r"ghibli museum|art of ghibli|art collection|cel art print|アート\s*オブ\s*ジブリ|ハンドペイント|ジブリ美術館",
+    re.I,
+)
+
+
 def edition_only(key: str, text: str) -> bool:
     """A Ghibli title that can only be a limited edition: kept once the LLM has confirmed that."""
+    if key in GHIBLI and (REPRO.search(text) or EDITION.search(text)):
+        return True
+    # Sellers pad titles with other films: one that names another film followed may be that film's cel.
+    f = FRANCHISES["ghibli"]
+    others = (t for t in (*f["jp"], *f["en"]) if t != "ghibli" and not NO_CELS.search(t))
     return (
-        key in GHIBLI and bool(REPRO.search(text)) or key == "ghibli" and bool(NO_CELS.search(text))
+        key == "ghibli"
+        and bool(NO_CELS.search(text))
+        and not any(t in text.lower() for t in others)
     )
 
 

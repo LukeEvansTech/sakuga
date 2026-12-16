@@ -141,7 +141,13 @@ def test_trunks_and_the_other_ghibli_films():
     assert franchise_of("Studio Ghibli Porco Rosso Production Cel", english=True) is None
     assert franchise_of("Studio Ghibli Laputa Nausicaa Cel", english=True) == "ghibli"
     # no cel was used in Spirited Away, so one is kept only as a confirmed limited edition
-    for title in ("千と千尋の神隠し セル画", "Spirited Away Studio Ghibli Cel"):
+    padded = classify("天空の城ラピュタ セル画 検 千と千尋の神隠し", yen=90000)
+    assert padded == {"franchise": "ghibli", "kind": "cel", "hinted": False}
+    for title in (
+        "千と千尋の神隠し セル画",
+        "Spirited Away Studio Ghibli Cel",
+        "Totoro Ghibli Museum Art Collection Cel Art Print 92/300",
+    ):
         c = classify(title, yen=90000, english=title.isascii())
         assert c and c["kind"] == "reproduction" and c["hinted"], title
 
