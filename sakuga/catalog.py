@@ -50,7 +50,7 @@ def keep(franchise: str, regex_kind: str, verdict: dict | None, hinted: bool = F
     gainax = bool(verdict.get("gainax_limited")) and franchise == "eva"
     if kind in ("print", "not_art"):
         return Keep(False, kind, False, f"LLM: {kind.replace('_', ' ')}")
-    no_cels = franchise == verdict.get("franchise") == "ghibli"  # its films used none
+    no_cels = verdict.get("franchise") == "ghibli"  # its films used none
     if (no_cels or "reproduction" in (kind, regex_kind)) and not gainax:
         return Keep(False, kind, False, "LLM: reproduction")
     if kind in ("genga", "douga") and not FRANCHISES[franchise]["genga"]:

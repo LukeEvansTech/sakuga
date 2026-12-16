@@ -202,7 +202,8 @@ GHIBLI = {"kiki", "mononoke", "totoro", "ghibli"}
 
 # Films the owner does not collect: "Studio Ghibli" in a title that names one is no match.
 LEFT_OUT = re.compile(
-    r"nausica|porco rosso|fireflies|laputa|castle in the sky|whisper of the heart|pom poko"
+    r"ナウシカ|紅の豚|火垂るの墓|ラピュタ|耳をすませば|ぽんぽこ|おもひで|海がきこえる|ポニョ"
+    r"|nausica|porco rosso|fireflies|laputa|castle in the sky|whisper of the heart|pom poko"
     r"|only yesterday|ocean waves|ponyo",
     re.I,
 )

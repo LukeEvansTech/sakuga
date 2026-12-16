@@ -144,6 +144,7 @@ def test_the_ghibli_films_followed():
         "Only Yesterday Anime Original Production Cel",
     ):
         assert classify(title, yen=90000, english=title.isascii()) is None, title
+    assert franchise_of("Studio Ghibli 紅の豚 Production Cel", english=True) is None
     # the studio's name alone: kept only once the LLM has named the film
     c = classify("Studio Ghibli Jiji Cel", yen=90000, english=True)
     assert c == {"franchise": "ghibli", "kind": "cel", "hinted": True}
