@@ -151,61 +151,51 @@ FRANCHISES: dict[str, dict[str, Any]] = {
     # ジブリ alone is not searched: sellers pad other shows' titles with it (over 500 on Yahoo, 2026-12-16).
     "ghibli": {
         "label": "Ghibli",
-        "name": "any other Studio Ghibli film (Nausicaä, Laputa, Porco Rosso, Only Yesterday, Ocean Waves, "
-        "Pom Poko, Whisper of the Heart, Grave of the Fireflies)",
+        "name": "any other Studio Ghibli film (Spirited Away, Laputa, Only Yesterday, Ocean Waves, Pom Poko, "
+        'Whisper of the Heart), except Nausicaä, Porco Rosso and Grave of the Fireflies, which are "other"',
         "jp": [
-            "ナウシカ",
+            "千と千尋",
             "ラピュタ",
-            "紅の豚",
             "おもひでぽろぽろ",
             "海がきこえる",
             "平成狸合戦",
             "耳をすませば",
-            "火垂るの墓",
         ],
         "en": [
             "ghibli",
-            "nausica",
+            "spirited away",
             "laputa",
             "castle in the sky",
-            "porco rosso",
             "pom poko",
             "whisper of the heart",
-            "grave of the fireflies",
             "only yesterday",
             "ocean waves",
         ],
         "buyee": [
-            "ナウシカ",
+            "千と千尋",
             "ラピュタ",
-            "紅の豚",
             "おもひでぽろぽろ",
             "海がきこえる",
             "平成狸合戦",
             "耳をすませば",
-            "火垂るの墓",
         ],
         "mercari": [
-            "ナウシカ セル画",
+            "千と千尋 セル画",
             "ラピュタ セル画",
-            "紅の豚 セル画",
             "おもひでぽろぽろ セル画",
             "海がきこえる セル画",
             "平成狸合戦 セル画",
             "耳をすませば セル画",
-            "火垂るの墓 セル画",
         ],
         "ebay": "ghibli",
         "ebay_also": [
-            "nausicaa",
+            "spirited away",
             "laputa",
             "castle in the sky",
-            "porco rosso",
             "pom poko",
             "only yesterday",
             "ocean waves",
             "whisper of the heart",
-            "grave of the fireflies",
         ],
         "genga": False,
     },
@@ -288,6 +278,13 @@ def franchise_of(title: str, extra: str = "", english: bool = False) -> str | No
     return None
 
 
+def stored_kind(r) -> str:
+    """What classify said of a stored listing, for a second look: its kind is the LLM's by then."""
+    if r["franchise"] in GHIBLI and REPRO.search(f"{r['title']} {r['extra']}"):
+        return "reproduction"
+    return "gainax-limited" if r["gainax"] else "cel"
+
+
 def classify(
     title: str,
     extra: str = "",
@@ -329,7 +326,12 @@ def classify(
         and not JUNK.search(text)  # prizes, prints, fan art: never GAINAX's own
     ):
         return {"franchise": key, "kind": "gainax-limited", "hinted": hinted}
-    if key in GHIBLI and REPRO.search(text) and CEL.search(text) and not JUNK.search(text):
+    if (
+        key in GHIBLI
+        and REPRO.search(text)
+        and (CEL.search(text) or REPRO_CEL.search(text))
+        and not JUNK.search(text)
+    ):
         # Ghibli's own limited edition or a boxed replica set: only the LLM can tell, so hinted: not kept unanswered.
         return {"franchise": key, "kind": "reproduction", "hinted": True}
     if JUNK.search(text) or REPRO.search(text):

@@ -27,7 +27,9 @@ def test_a_ghibli_reproduction_waits_for_the_llm():
     for t in (
         "魔女の宅急便 複製セル / キキ",
         "魔女の宅急便 複製　セル画 17/20",
+        "千と千尋の神隠し スタジオジブリハンドペイント 複製セル画 17/20",
         "Totoro Ghibli Museum Art Collection Cel Reproduction 92/300",
+        "Totoro Ghibli Museum Art Collection Reproduction Cell 92/300",
     ):
         c = classify(t, yen=50000, english=t.isascii())
         assert c and c["kind"] == "reproduction" and c["hinted"], t
@@ -134,7 +136,7 @@ def test_trunks_and_the_other_ghibli_films():
     # on eBay 2026-12-16 without the studio's name
     title = "Only Yesterday Animation Anime Original Production Cel Painting E-5202"
     assert franchise_of(title, english=True) == "ghibli"
-    assert franchise_of("Studio Ghibli Porco Rosso Production Cel", english=True) == "ghibli"
+    assert k("紅の豚 セル / ポルコ・ロッソ") is None  # three films the owner does not collect
 
 
 def test_the_other_goku_and_cell_the_villain():

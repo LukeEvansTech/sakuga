@@ -749,7 +749,19 @@ def test_ghibli_relist_under_the_studio_name_joins_the_cel(env, monkeypatch):
     say = _Says({"kind": "reproduction", "franchise": "kiki", "ghibli_limited": True})
     again = sweep.ingest(db, s, say, [studio], 200.0, False)
     assert again["kept"] == 1 and not again["new_cels"]
+    sweep.reconcile_hidden(db)
     assert db.one("SELECT kind FROM cels WHERE franchise = 'kiki'")["kind"] == "limited"
+
+
+def test_backfill_keeps_the_reproduction_rule(env):
+    s, db = env
+    db.run(
+        "UPDATE listings SET image = 'a.jpg', franchise = 'kiki', title = '魔女の宅急便 複製セル',"
+        " kind = 'limited', recheck = 1, hinted = 1 WHERE id = 'yahoo:a2'"
+    )
+    sweep.backfill(db, _Says({"kind": "cel", "franchise": "kiki"}), s, limit=1)
+    row = db.one("SELECT ok, reason FROM listings WHERE id = 'yahoo:a2'")
+    assert (row["ok"], row["reason"]) == (0, "LLM: reproduction")
 
 
 def test_backfill_keeps_the_category_rule(env):

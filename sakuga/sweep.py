@@ -402,10 +402,9 @@ def ingest(
                 # An accepted listing joining a cel hidden on a second look brings it back, as it now reads.
                 db.run(
                     "UPDATE cels SET last_seen=?, available=1,"
-                    " kind = CASE WHEN rejected OR ? THEN ? ELSE kind END,"
+                    " kind = CASE WHEN rejected THEN ? ELSE kind END,"
                     " gainax = CASE WHEN rejected THEN ? ELSE gainax END, rejected=0 WHERE id=?",
                     t,
-                    k.kind == "limited",  # one sighting's seal or certificate settles it
                     k.kind,
                     int(k.gainax),
                     cel_id,
@@ -490,7 +489,9 @@ def reconcile_hidden(db: DB) -> None:
     with NOTIFY_LOCK:
         db.run(
             "UPDATE cels SET rejected = (EXISTS (SELECT 1 FROM listings l WHERE l.cel_id = cels.id)"
-            " AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.cel_id = cels.id AND l.ok = 1))"
+            " AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.cel_id = cels.id AND l.ok = 1)),"
+            " kind = CASE WHEN id IN (SELECT cel_id FROM listings WHERE ok = 1 AND kind = 'limited')"
+            " THEN 'limited' ELSE kind END"  # one sighting's seal or certificate settles it
         )
 
 
@@ -579,9 +580,7 @@ def backfill(db: DB, llm: LLM, s: Settings, limit: int = MAX_BACKFILL) -> int:
         if not verdict:
             continue
         answered += 1
-        k = catalog.keep(
-            r["franchise"], "gainax-limited" if r["gainax"] else "cel", verdict, bool(r["hinted"])
-        )
+        k = catalog.keep(r["franchise"], filters.stored_kind(r), verdict, bool(r["hinted"]))
         # One transaction per listing: an interruption leaves the listing and its cel consistent.
         with NOTIFY_LOCK, db.tx() as con:
             if not k.ok:
