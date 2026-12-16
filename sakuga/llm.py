@@ -42,6 +42,15 @@ Definitions:
 - cel_club: true if the words or any photo show it is a Cel Club cel (セル画倶楽部, セル倶楽部,
   セル画クラブ, CEL CLUB, CELLU CLUB), in any spelling, such as a seal, stamp or certificate in a later photo.
   A Cel Club cel is never gainax_limited.
+  Sega's Evangelion Cellu Club is the one sold most, often as a plain "cel" with no sleeve in the photos. Its
+  printed sheets are one picture, characters and background together, filling a small sheet to its edges, with a
+  tiny printed line in a bottom corner (No., 業務用ゲーム機景品 非売品, GAINAX, セガ). Known pictures: Shinji in
+  class, chin on hand, Asuka behind him; Shinji holding the bandaged Rei; a dark-haired man (Hyuga) shouting in a
+  white uniform with orange stripes; Shinji, Toji in tears and Kensuke at a door; Asuka and Hikari at sunset; Rei
+  in profile beside an Eva's head; Rei smiling, dark background; Misato drinking from a can. Exactly one of
+  these, in full colour and covering the whole sheet, is cel_club even if the line is hidden or too small to
+  read; they sell for under ¥25,000. Any other picture, or a figure with bare film or white around it, a
+  handwritten cut number or peg holes, is not: there a missing cut number is no sign of Cel Club.
 - not_art: figures, books, goods, anything else.
 - franchise: {franchise_names}.
 - broly, vegeta and goku are Dragon Ball's Broly (ブロリー), Vegeta (ベジータ) and Son Goku (孫悟空) only;
@@ -99,11 +108,14 @@ def _parse(text: str) -> dict | None:
     m = re.search(r"\{.*\}", text, re.S)
     if not m:
         return None
-    try:
-        v = json.loads(m.group(0))
-    except json.JSONDecodeError:
-        return None
-    return v if isinstance(v, dict) else None
+    # The model often ends a complete answer with a stray comma and quote: {"notes": "...","}
+    for answer in (m.group(0), re.sub(r',\s*"?\s*\}$', "}", m.group(0))):
+        try:
+            v = json.loads(answer)
+        except json.JSONDecodeError:
+            continue
+        return v if isinstance(v, dict) else None
+    return None
 
 
 class LLM:
