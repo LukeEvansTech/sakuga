@@ -49,9 +49,16 @@ Definitions:
   white uniform with orange stripes; Shinji, Toji in tears and Kensuke at a door; Asuka and Hikari at sunset; Rei
   in profile beside an Eva's head; Rei smiling, dark background; Misato drinking from a can. Exactly one of
   these, in full colour and covering the whole sheet, is cel_club even if the line is hidden or too small to
-  read; they sell for under ¥25,000. With no name, seal or printed line in sight, any other picture, or a
-  figure with bare film or white around it, a handwritten cut number or peg holes, is not: there a missing cut
-  number is no sign of Cel Club.
+  read; they sell for under ¥25,000.
+  Its six hand-painted ones are one figure from the chest up on clear film, printed peg holes above, the same
+  tiny line in a top corner: Shinji, white shirt open over a dark blue T-shirt, chin up; Rei in school
+  uniform, blushing, lips parted; Asuka in a pale yellow top, head tilted, mouth open, an arm
+  stretched to the lower right; Kaworu smiling, white shirt open over an orange T-shirt; Misato in a black
+  sleeveless dress with a cross pendant and gold earrings; Ritsuko in a lab coat over a blue top with a ring
+  zip, smiling sideways. Exactly one of these is cel_club at any price, whatever the seller calls it, unless a
+  handwritten cut number shows. With no name, seal or printed line in sight, any other picture is
+  not, least of all a figure with bare film or white around it, a handwritten cut number or peg holes: there a
+  missing cut number is no sign of Cel Club.
 - not_art: figures, books, goods, anything else.
 - franchise: {franchise_names}.
 - broly, vegeta and goku are Dragon Ball's Broly (ブロリー), Vegeta (ベジータ) and Son Goku (孫悟空) only;
