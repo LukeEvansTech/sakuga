@@ -8,8 +8,8 @@ on the Catalogue page, however long it has been listed.
 ## How it works
 
 ```text
-sweep (every 30 min) ─▶ Buyee / Mercari / Mandarake shop + auctions (headless Chromium)
-                     ─▶ eBay through the Browse API (UK marketplace, prices in pounds), every two hours when keys are set
+sweep (07:00, 19:00) ─▶ Buyee / Mercari / Mandarake shop + auctions (headless Chromium)
+                     ─▶ eBay through the Browse API (UK marketplace, prices in pounds), when keys are set
                      ─▶ regular expression first pass (franchise from the title, prints and goods dropped)
                      ─▶ photo saved + perceptual hash
                      ─▶ LLM reads title + up to 3 photos: which show, cel / genga / print / Cel Club, English title
@@ -17,7 +17,7 @@ sweep (every 30 min) ─▶ Buyee / Mercari / Mandarake shop + auctions (headles
                      ─▶ same cel as one already catalogued? (pHash; LLM compares borderline photos)
                      ─▶ listings not seen any more retire; a cel stays available while any listing is
 digest (08:00)       ─▶ one alert for the cels first seen since the last digest
-                     ─▶ the daily email, every day: new cels with photos, and sweep health
+                     ─▶ the daily email, every day: new cels with photos
 ```
 
 - **Cel and listing.** A listing is one sighting on one site; a cel is the artwork. A relist, or the
@@ -41,7 +41,7 @@ uv venv -p 3.13 .venv && uv pip install -p .venv -r requirements.txt -r requirem
 SAKUGA_DATA=data .venv/bin/python -m sakuga sweep --no-notify
 SAKUGA_DATA=data .venv/bin/python -m sakuga digest   # send the digest now; stop the server first
 SAKUGA_DATA=data .venv/bin/python -m sakuga push-test  # one test alert to every registered phone
-SAKUGA_DATA=data .venv/bin/python -m sakuga serve   # :8080, sweeps every 30 min, digest 08:00
+SAKUGA_DATA=data .venv/bin/python -m sakuga serve   # :8080, sweeps 07:00 and 19:00, digest 08:00
 ```
 
 Docker: `docker build -t sakuga .` then
@@ -55,7 +55,7 @@ Docker: `docker build -t sakuga .` then
 | `SAKUGA_DATA`             | `data`          | Directory for `sakuga.db` and the stored photos (`img/`).                  |
 | `SAKUGA_PUBLIC_URL`       | none            | Base URL of the web UI; alert links are absolute when set.                 |
 | `SAKUGA_ALLOWED_HOSTS`    | none            | Hostnames answered besides that of the public URL, comma-separated.        |
-| `SAKUGA_SCHEDULE`         | `*/30 * * * *`  | Cron for sweeps.                                                           |
+| `SAKUGA_SCHEDULE`         | `0 7,19 * * *`  | Cron for sweeps.                                                           |
 | `SAKUGA_DIGEST`           | `0 8 * * *`     | Cron for the daily digest.                                                 |
 | `SAKUGA_TZ`               | `Europe/London` | Timezone both crons are read in.                                           |
 | `APPRISE_URLS`            | none            | Comma-separated Apprise URLs. Empty sends nothing.                         |

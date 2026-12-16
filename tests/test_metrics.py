@@ -89,7 +89,8 @@ def test_own_metrics_are_byte_for_byte_the_old_text(served):
     assert r.headers["content-type"].startswith("text/plain")
     assert r.text.startswith(GOLDEN[name])  # the shared fieldkit_* series follow its own
     assert 'fieldkit_build_info{app="sakuga"' in r.text
-    assert "fieldkit_schedule_interval_seconds 1800" in r.text
+    # twelve hours, or thirteen over the autumn clock change
+    assert "fieldkit_schedule_interval_seconds 4" in r.text
     if RUNS[name]:  # a crashed sweep is in the shared metrics the cluster alerts on
         assert "fieldkit_run_last_status" in r.text
     if name == "failed":

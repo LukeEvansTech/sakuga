@@ -1,16 +1,16 @@
-"""The daily email: every cel first seen since the last email, with its photo, and sweep health.
+"""The daily email: every cel first seen since the last email, with its photo.
 
 It goes out with the digest each morning, even when nothing is new, so a quiet day reads as quiet
-rather than broken. Photos are embedded as inline attachments (Outlook blocks remote images) from
-the catalogue's own copies, full width with the words underneath. Each cel it carries is marked (cels.mailed), so a
-cel is emailed once, and one the email missed while the relay was down goes in the next one.
+rather than broken. It says nothing of sweeps or searches: /runs does. Photos are embedded as inline
+attachments (Outlook blocks remote images) from the catalogue's own copies, full width with the words
+underneath. Each cel it carries is marked (cels.mailed), so a cel is emailed once, and one the email
+missed while the relay was down goes in the next one.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import logging
-from collections import Counter
 from pathlib import Path
 
 from fieldkit import design
@@ -26,7 +26,6 @@ from .filters import FRANCHISES
 
 log = logging.getLogger(__name__)
 
-LAST_RUN = "mail_last_run"  # kv: the newest finished run the last sent email covered
 LAST_HTML = "mail_last_html"  # kv: the last sent email, with web photo links
 LAST_RESULT = "mail_last_result"
 MAX_PHOTOS = 60  # photos per email; later cels are listed without one
@@ -74,36 +73,16 @@ def _view(db: DB, row) -> dict:
 
 
 def gather(db: DB, now: dt.datetime | None = None) -> dict:
-    """What the email would say right now; ``last_run`` is where the next one's sweeps start.
+    """What the email would say right now.
     A cel GAINAX's instant alert announced is not repeated here (announced once, as in pending()).
     """
     rows = db.all(
         "SELECT * FROM cels c WHERE mailed IS NULL AND baseline = 0 AND rejected = 0"
         f" AND instant_sent IS NULL AND {votes.NOT_BAD}"  # one already rated bad is not announced
-        f" ORDER BY COALESCE({votes.LIKED}, 1) DESC, id DESC"  # closest to his taste first
+        f" ORDER BY COALESCE({votes.LIKED}, 1) DESC, id DESC"  # closest to the rated-good ones first
     )
     cels = [_view(db, r) for r in rows]
 
-    newest = db.one("SELECT MAX(id) n FROM runs WHERE status != 'running'")
-    last_run = int(newest["n"] or 0) if newest else 0
-    after_run = db.get(LAST_RUN, None)
-    if after_run is None:  # first email: the last day of sweeps
-        day_ago = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)).strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
-        first = db.one("SELECT MIN(id) n FROM runs WHERE started >= ?", day_ago)
-        after_run = (first["n"] - 1) if first and first["n"] else last_run
-    runs = db.all(
-        "SELECT id, status, llm_cost FROM runs WHERE id > ? AND id <= ? AND status != 'running'",
-        after_run,
-        last_run,
-    )
-    failed_sources = db.all(
-        "SELECT name, COUNT(*) n FROM run_sources WHERE run_id > ? AND run_id <= ?"
-        " AND count IS NULL GROUP BY name ORDER BY n DESC",
-        after_run,
-        last_run,
-    )
     by: dict[str, int] = {}
     for c in cels:
         by[c["label"]] = by.get(c["label"], 0) + 1
@@ -115,12 +94,6 @@ def gather(db: DB, now: dt.datetime | None = None) -> dict:
         "cels": cels,
         "by": sorted(by.items(), key=lambda x: -x[1]),
         "available": avail["n"] if avail else 0,
-        "runs": len(runs),
-        # cut off by a restart counts as a problem too: it may not have read everything
-        "bad_runs": sum(1 for r in runs if r["status"] in ("failed", "interrupted")),
-        "failed_sources": [(r["name"], r["n"]) for r in failed_sources],
-        "cost": sum(r["llm_cost"] or 0 for r in runs),
-        "last_run": last_run,
     }
 
 
@@ -159,7 +132,6 @@ def render(s: Settings, g: dict, src) -> tuple[str, str]:
     """(html, plain text). ``src(key)`` returns a photo's address, or '' for none."""
     title = subject(g)
     n = len(g["cels"])
-    health = health_text(g)
     html = ENV.get_template("mail.html").render(
         d=design.mail("sakuga"),
         g=g,
@@ -171,8 +143,6 @@ def render(s: Settings, g: dict, src) -> tuple[str, str]:
         summary="".join(f"{k} {label}, " for label, k in g["by"])[:-2]
         + (". " if g["by"] else "")
         + f"{g['available']} for sale in all.",
-        health=health,
-        coverage=[health + (f" LLM ${g['cost']:.2f}." if g["cost"] else "")],
         price=_price,
         facts=_facts,
     )
@@ -181,24 +151,8 @@ def render(s: Settings, g: dict, src) -> tuple[str, str]:
         price = f"¥{c['yen']:,}" if c["yen"] else (f"£{c['gbp']:,.0f}" if c["gbp"] else "")
         url = s.common.link(f"/cel/{c['id']}")
         lines.append(f"{c['code']}  {c['title']}  {price}  {url}")
-    lines += ["", health, "", s.common.link("/today")]
+    lines += ["", s.common.link("/today")]
     return html, "\n".join(lines)
-
-
-def health_text(g: dict) -> str:
-    if not g["runs"]:
-        return "No sweeps ran since the last email."
-    out = f"{g['runs']} sweep{'s' if g['runs'] != 1 else ''} ran"
-    if g["bad_runs"]:
-        out += f", {g['bad_runs']} failed or cut off"
-    if g["failed_sources"]:
-        # per site: one refused sweep names every search of that site, and /runs lists them
-        sites: Counter[str] = Counter()
-        for name, k in g["failed_sources"]:
-            key = name.split(":")[0].split("-")[0]
-            sites["eBay" if key == "ebay" else key.title()] += k
-        out += "; searches that failed: " + ", ".join(f"{n} {k}" for n, k in sites.most_common())
-    return out + "."
 
 
 def send(s: Settings, g: dict) -> str:
@@ -236,7 +190,6 @@ def run(db: DB, s: Settings) -> tuple[str, list[int]]:
             con.executemany(
                 "UPDATE cels SET mailed = ? WHERE id = ?", [(stamp, c["id"]) for c in g["cels"]]
             )
-        db.put(LAST_RUN, g["last_run"])
         # The web copy: photos by address, and no icon (the page is the app's own).
         web = render(
             s,

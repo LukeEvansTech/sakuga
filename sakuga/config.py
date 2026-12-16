@@ -15,8 +15,9 @@ class Settings:
     common: Common = field(
         default_factory=lambda: Common.load("SAKUGA", mail_to="SAKUGA_DIGEST_TO")
     )
-    # Sweeps: every 30 minutes. Digest: once a day, of the cels first seen since the last one.
-    schedule: str = field(default_factory=lambda: env_str("SAKUGA_SCHEDULE", "*/30 * * * *"))
+    # Sweeps: twice a day, the morning one an hour ahead of the digest, since a busy one can take
+    # over half of it. Digest: once a day, of the cels first seen since the last one.
+    schedule: str = field(default_factory=lambda: env_str("SAKUGA_SCHEDULE", "0 7,19 * * *"))
     digest_schedule: str = field(default_factory=lambda: env_str("SAKUGA_DIGEST", "0 8 * * *"))
     # eBay Browse API app keys; without them eBay is not searched.
     ebay_client_id: str = field(default_factory=lambda: os.environ.get("EBAY_CLIENT_ID", ""))

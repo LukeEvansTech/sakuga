@@ -94,12 +94,20 @@ def tile_days(c: dict, new: bool = False) -> str | None:
     return " · ".join(p for p in (f"{c['days']}d", ends_words(c.get("ends"))) if p)
 
 
+# Hours past its stored end before an auction counts as over: the stored end is the earliest, the
+# site counts in whole hours, and a late bid extends it.
+OVER = 2
+
+
 def ends_words(ends: str | None) -> str | None:
-    """How long an auction has left, in the largest whole unit; None where there is no end."""
+    """How long an auction has left, in the largest whole unit; None where there is no end. One past
+    its end stays until the next sweep, up to twelve hours, and says so."""
     end = parse_ts(ends)
     if not end:
         return None
     left = int((end - dt.datetime.now(dt.timezone.utc)).total_seconds())
+    if left < -OVER * 3600:
+        return "end time passed"
     if left < 60:
         return "ending now"
     for unit, word in ((86400, "d"), (3600, "h"), (60, "min")):
@@ -232,7 +240,8 @@ def catalogue_rows(db: DB, f: dict, limit: int = -1, offset: int = 0) -> list:
         "longest": "c.first_seen ASC",
         "price": f"{price} IS NULL, {price} ASC",
         "price_desc": f"{price} DESC",
-        "ending": f"{ends} IS NULL, {ends} ASC",  # no end (a fixed price) comes last
+        # one already over comes after the running ones; no end (a fixed price) comes last
+        "ending": f"{ends} IS NULL, {ends} < datetime('now', '-{OVER} hours'), {ends} ASC",
         # your own Good first, then the model's guess; one it never scored counts as "cannot tell"
         "match": f"(c.vote IS 'good') DESC, (c.vote IS 'bad'), COALESCE({votes.LIKED}, 1) DESC, c.first_seen DESC",
     }.get(f["sort"], "c.first_seen DESC")

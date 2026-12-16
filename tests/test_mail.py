@@ -1,4 +1,4 @@
-"""The daily email: what it covers, when its start point moves, and how it joins the digest."""
+"""The daily email: what it covers, what it leaves out, and how it joins the digest."""
 
 import dataclasses
 import datetime as dt
@@ -7,7 +7,7 @@ import re
 
 import pytest
 from fastapi.testclient import TestClient
-from fieldkit import notify
+from fieldkit import notify, runs
 from PIL import Image
 from sakuga import mail, sweep
 from sakuga.web import create_app
@@ -248,13 +248,14 @@ def test_the_emails_button_opens_today_in_the_app_or_on_the_page(mailed):
     assert phone.headers["location"] == "sakuga://open?path=today"
 
 
-def test_failed_searches_are_counted_per_site():
-    failed = [("ebay:pokemon cel:1529", 1), ("ebay:broly cel:1529", 2)]
-    failed += [("buyee:ブロリー セル画", 1), ("buyee-cat:goku", 1), ("mandarake-shop", 1)]
-    g = {"runs": 17, "bad_runs": 1, "failed_sources": failed}
-    assert mail.health_text(g) == (
-        "17 sweeps ran, 1 failed or cut off; searches that failed: eBay 3, Buyee 2, Mandarake 1."
-    )
+def test_the_email_says_nothing_of_sweeps_or_searches(mailed):
+    s, db = mailed
+    rid = runs.start(db)
+    runs.source(db, rid, "ebay:pokemon cel:1529", error="429")
+    runs.finish(db, rid, status="failed", error="none of the searches worked")
+    for part in mail.render(s, mail.gather(db), lambda _k: ""):
+        words = re.sub(r"<style>.*?</style>|<[^>]+>", " ", part, flags=re.S).lower()
+        assert not re.search(r"sweep|search|fail|llm", words)
 
 
 def test_a_failed_email_sends_one_alert_until_one_goes(mailed, monkeypatch):
