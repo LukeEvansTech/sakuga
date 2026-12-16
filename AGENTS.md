@@ -37,7 +37,8 @@ how to run it; this file holds what the code does not say.
 - **A Cel Club cel is never wanted** (owner's decision, 2026-12-16), Sega's Evangelion Cellu Club, printed and hand-painted, above
   all: no alert, no email, not in the catalogue. Sellers list them as a plain "cel", so the prompt in `llm.py` names
   the set's pictures; add one there when a new one gets through, and try it on the accepted Evangelion cels first. GAINAX's numbered
-  reproductions are a different thing, and wanted.
+  reproductions are a different thing, and wanted. So are Studio Ghibli's own limited editions (owner's decision,
+  2026-12-16), kept as the kind `limited` with no instant alert; its boxed replica sets and postcards are not.
 - **A verdict has one write.** Good or Bad on a cel goes through `votes.put` from the page, the phone and the
   signed links of emails sent before 2026-12-16 (new ones carry none), with a version (`vote_rev`) for the phone's stale check and the email's Undo. A cel rated
   bad leaves Today and the catalogue's For sale and No longer for sale; it is never deleted.

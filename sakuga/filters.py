@@ -329,6 +329,9 @@ def classify(
         and not JUNK.search(text)  # prizes, prints, fan art: never GAINAX's own
     ):
         return {"franchise": key, "kind": "gainax-limited", "hinted": hinted}
+    if key in GHIBLI and REPRO_CEL.search(text) and not JUNK.search(text):
+        # Ghibli's own limited edition or a boxed replica set: hinted, so nothing is kept until the LLM has seen it.
+        return {"franchise": key, "kind": "cel", "hinted": True}
     if JUNK.search(text) or REPRO.search(text):
         return None
     cel_text = DB_CELL.sub("", text) if FRANCHISES[key].get("dragonball") else text

@@ -40,6 +40,7 @@ it once. Marketplace saved searches alert on every relist.
 - Listing photos are stored by the app; their quality and crop vary by seller.
 - Titles are Japanese; the LLM supplies a short English title and notes, which can be missing.
 - GAINAX limited reproduction cels (numbered, from 100) are the one kind alerted instantly.
+- Studio Ghibli's own limited editions are kept too, marked as limited and announced like any other cel.
 
 ## Evidence on Hand
 

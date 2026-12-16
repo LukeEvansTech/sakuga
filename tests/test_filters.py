@@ -23,6 +23,13 @@ def test_real_cels_pass():
     )  # ¥51 auction start
 
 
+def test_a_ghibli_reproduction_waits_for_the_llm():
+    c = classify("紅の豚 複製セル / ポルコ/カーチス", yen=50000)
+    assert c == {"franchise": "ghibli", "kind": "cel", "hinted": True}
+    assert classify("カウボーイビバップ 複製セル", yen=50000) is None
+    assert classify("紅の豚 複製原画", yen=50000) is None
+
+
 def test_gainax_limited_repro_is_its_own_kind():
     t = "エヴァンゲリオン 公式複製セル画 渚カヲル 第24話 最後のシ者 GAINAX 2002年当時物 額装品 庵野秀明 限定100部 シリアルNo.04/100"
     assert k(t, yen=300000) == ("eva", "gainax-limited")
@@ -116,7 +123,6 @@ def test_trunks_and_the_other_ghibli_films():
     assert k("ドラゴンボールZ セル / 悟天") is None  # Goten alone is not followed
     assert k("ドラゴンボールZ セル / 孫悟空/トランクス") == ("goku", "cel")
     assert k("天空の城ラピュタ セル / パズー/シータ") == ("ghibli", "cel")
-    assert k("紅の豚 複製セル / ポルコ/カーチス") is None
     assert k("おもひでぽろぽろ　トシオ　セル画　スタジオジブリ") == ("ghibli", "cel")
     assert k("ロードス島戦記　セル画　スタジオジブリ") is None  # ジブリ alone is padding
     assert franchise_of("Studio Ghibli Kiki's Delivery Service Cel", english=True) == "kiki"

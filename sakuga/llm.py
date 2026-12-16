@@ -25,6 +25,7 @@ CLASSIFY = """You catalogue Japanese anime production art for a collector. Read 
 
 {"kind": "cel" | "genga" | "douga" | "reproduction" | "print" | "not_art",
  "gainax_limited": true|false,
+ "ghibli_limited": true|false,
  "cel_club": true|false,
  "franchise": {franchises} | "dragonball" | "other",
  "characters": ["English names"],
@@ -38,6 +39,12 @@ Definitions:
 - genga / douga: pencil key drawings / in-between drawings on paper.
 - reproduction: a 複製セル or replica, including official limited reproductions.
 - gainax_limited: an official GAINAX numbered limited reproduction cel (e.g. 限定100部, No.04/100).
+- ghibli_limited: a collector's cel sold by Studio Ghibli or the Ghibli Museum, shown by an edition number
+  (17/20, 92/300), an embossed seal on the mat, its certificate or its name: Ghibli Museum Art Collection, Art of
+  Ghibli, Cel Art Print, スタジオジブリハンドペイント. Its kind is reproduction, hand-painted or not. A cel from
+  Spirited Away or a later film is never kind cel: those films used none. False for a cel used in a film
+  (handwritten cut number, peg holes), certificate or not, and for boxed sets of replica cels (Animage Replica
+  Series, セル画集), postcards, paper or canvas prints, books and fan-made cels.
 - print: printed cels, Cel Club (セル画倶楽部), prize cels, cards, posters, art books.
 - cel_club: true if the words or any photo show it is a Cel Club cel (セル画倶楽部, セル倶楽部,
   セル画クラブ, CEL CLUB, CELLU CLUB), in any spelling, such as a seal, stamp or certificate in a later photo.
@@ -196,7 +203,7 @@ class LLM:
         out: dict = {"kind": v["kind"]}
         for k in ("franchise", "episode_cut", "title_en", "notes"):
             out[k] = v[k] if isinstance(v.get(k), str) else ""
-        for k in ("gainax_limited", "background", "cel_club"):
+        for k in ("gainax_limited", "ghibli_limited", "background", "cel_club"):
             out[k] = v.get(k) is True
         chars = v.get("characters")
         out["characters"] = (
