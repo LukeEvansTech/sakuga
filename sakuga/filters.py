@@ -237,6 +237,21 @@ REPRO_CEL = re.compile(
 GHIBLI = {"kiki", "mononoke", "totoro", "ghibli"}
 
 
+# Films the owner does not collect: "Studio Ghibli" in a title that names one is no match.
+LEFT_OUT = re.compile(
+    r"ナウシカ|紅の豚|火垂るの墓|nausica|porco rosso|grave of the fireflies", re.I
+)
+# Coloured on computer: no cel was used in it, so any is a limited edition or a fake.
+NO_CELS = re.compile(r"千と千尋|spirited away", re.I)
+
+
+def edition_only(key: str, text: str) -> bool:
+    """A Ghibli title that can only be a limited edition: kept once the LLM has confirmed that."""
+    return (
+        key in GHIBLI and bool(REPRO.search(text)) or key == "ghibli" and bool(NO_CELS.search(text))
+    )
+
+
 def scope(key: str) -> tuple[str, ...]:
     """The franchises one cel may be filed under: Broly, Vegeta, Goku and Trunks share Dragon Ball cels (a
     cel of both is Vegeta by one title, Goku by another), so a relist is matched across all four.
@@ -273,14 +288,15 @@ def franchise_of(title: str, extra: str = "", english: bool = False) -> str | No
     for key, f in FRANCHISES.items():
         if key == "goku" and (NOT_GOKU.search(text) or NOT_GOKU.search(low)):
             continue
-        if any(t in text for t in f["jp"]) or any(t in low for t in f["en"]):
+        en = [t for t in f["en"] if t != "ghibli" or not LEFT_OUT.search(low)]
+        if any(t in text for t in f["jp"]) or any(t in low for t in en):
             return key
     return None
 
 
 def stored_kind(r) -> str:
     """What classify said of a stored listing, for a second look: its kind is the LLM's by then."""
-    if r["franchise"] in GHIBLI and REPRO.search(f"{r['title']} {r['extra']}"):
+    if edition_only(r["franchise"], f"{r['title']} {r['extra']}"):
         return "reproduction"
     return "gainax-limited" if r["gainax"] else "cel"
 
@@ -327,12 +343,11 @@ def classify(
     ):
         return {"franchise": key, "kind": "gainax-limited", "hinted": hinted}
     if (
-        key in GHIBLI
-        and REPRO.search(text)
-        and (CEL.search(text) or REPRO_CEL.search(text))
+        edition_only(key, text)
+        and (in_cel_category or CEL.search(text) or REPRO_CEL.search(text))
         and not JUNK.search(text)
     ):
-        # Ghibli's own limited edition or a boxed replica set: only the LLM can tell, so hinted: not kept unanswered.
+        # Or a boxed replica set, a fake: only the LLM can tell, so hinted: not kept unanswered.
         return {"franchise": key, "kind": "reproduction", "hinted": True}
     if JUNK.search(text) or REPRO.search(text):
         return None

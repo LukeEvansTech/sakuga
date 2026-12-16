@@ -136,7 +136,14 @@ def test_trunks_and_the_other_ghibli_films():
     # on eBay 2026-12-16 without the studio's name
     title = "Only Yesterday Animation Anime Original Production Cel Painting E-5202"
     assert franchise_of(title, english=True) == "ghibli"
-    assert k("紅の豚 セル / ポルコ・ロッソ") is None  # three films the owner does not collect
+    # three films the owner does not collect, whatever else the title says
+    assert k("紅の豚 セル / ポルコ・ロッソ") is None
+    assert franchise_of("Studio Ghibli Porco Rosso Production Cel", english=True) is None
+    assert franchise_of("Studio Ghibli Laputa Nausicaa Cel", english=True) == "ghibli"
+    # no cel was used in Spirited Away, so one is kept only as a confirmed limited edition
+    for title in ("千と千尋の神隠し セル画", "Spirited Away Studio Ghibli Cel"):
+        c = classify(title, yen=90000, english=title.isascii())
+        assert c and c["kind"] == "reproduction" and c["hinted"], title
 
 
 def test_the_other_goku_and_cell_the_villain():
