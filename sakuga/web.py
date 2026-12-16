@@ -28,7 +28,7 @@ from fieldkit import metrics, pages, runs, scheduler
 from pydantic import BaseModel
 
 from . import mail, sweep, votes
-from .catalog import site
+from .catalog import ended, site
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
@@ -91,23 +91,15 @@ def tile_days(c: dict, new: bool = False) -> str | None:
     ``new`` is the tile's grid flag (new, or new if for sale)."""
     if not c["available"] or new:
         return None
-    return " · ".join(p for p in (f"{c['days']}d", ends_words(c.get("ends"))) if p)
-
-
-# Hours past its stored end before an auction counts as over: the stored end is the earliest, the
-# site counts in whole hours, and a late bid extends it.
-OVER = 2
+    return " · ".join(p for p in (f"{c['days']}d", c["ends_text"]) if p)
 
 
 def ends_words(ends: str | None) -> str | None:
-    """How long an auction has left, in the largest whole unit; None where there is no end. One past
-    its end stays until the next sweep, up to twelve hours, and says so."""
+    """How long an auction has left, in the largest whole unit; None where there is no end."""
     end = parse_ts(ends)
     if not end:
         return None
     left = int((end - dt.datetime.now(dt.timezone.utc)).total_seconds())
-    if left < -OVER * 3600:
-        return "end time passed"
     if left < 60:
         return "ending now"
     for unit, word in ((86400, "d"), (3600, "h"), (60, "min")):
@@ -182,16 +174,18 @@ def cel_view(db: DB, row) -> dict:
         label=FRANCHISES.get(row["franchise"], {}).get("label", row["franchise"]),
         title=row["title_en"] or row["title_jp"],
         code=f"{CODES.get(best.get('source', ''), '–')}-{row['id']:04d}",
-        ends=min((x["ends"] for x in live if x.get("ends")), default=None),
     )
+    # An auction past its end stays until the next sweep, up to twelve hours: its end says nothing
+    # of the cel's other listings, and a cel with no other listing says so.
+    running = [x for x in live if not ended(x["info"], x["ends"])]
+    ends = min((x["ends"] for x in running if x["ends"]), default=None)
+    c["ends_text"] = "end time passed" if live and not running else ends_words(ends)
     c.update(
         tile_kind=None if row["kind"] == "cel" else row["kind"],  # a plain cel says nothing
         gainax_word=GAINAX if row["gainax"] else None,
         kind_text=row["kind"].capitalize() + (f", {GAINAX_KIND}" if row["gainax"] else ""),
         on_market=" · ".join(
-            p
-            for p in (pages.count(c["days"], "day"), row["available"] and ends_words(c["ends"]))
-            if p
+            p for p in (pages.count(c["days"], "day"), row["available"] and c["ends_text"]) if p
         ),
     )
     return c
@@ -233,15 +227,15 @@ def catalogue_rows(db: DB, f: dict, limit: int = -1, offset: int = 0) -> list:
         " AND l.ok = 1))"
     )
     ends = (
-        "(SELECT MIN(l.ends) FROM listings l WHERE l.cel_id = c.id AND l.ok = 1 AND l.active = 1)"
+        "(SELECT MIN(l.ends) FROM listings l WHERE l.cel_id = c.id AND l.ok = 1 AND l.active = 1"
+        " AND NOT ended(l.info, l.ends))"
     )
     order = {
         "newest": "c.first_seen DESC",
         "longest": "c.first_seen ASC",
         "price": f"{price} IS NULL, {price} ASC",
         "price_desc": f"{price} DESC",
-        # one already over comes after the running ones; no end (a fixed price) comes last
-        "ending": f"{ends} IS NULL, {ends} < datetime('now', '-{OVER} hours'), {ends} ASC",
+        "ending": f"{ends} IS NULL, {ends} ASC",  # no end (a fixed price, or over) comes last
         # your own Good first, then the model's guess; one it never scored counts as "cannot tell"
         "match": f"(c.vote IS 'good') DESC, (c.vote IS 'bad'), COALESCE({votes.LIKED}, 1) DESC, c.first_seen DESC",
     }.get(f["sort"], "c.first_seen DESC")

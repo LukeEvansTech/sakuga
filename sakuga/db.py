@@ -7,7 +7,9 @@ artwork: relists and copies of the same cel on other sites join it, so it is ann
 from __future__ import annotations
 
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Iterator
 
 from fieldkit import db as fkdb
 from fieldkit import runs
@@ -141,3 +143,9 @@ class DB(fkdb.DB):
         # Taking the lock first leaves a sweep alive in another process alone.
         with runs.only(self):
             pass
+
+    @contextmanager
+    def tx(self) -> Iterator[sqlite3.Connection]:
+        with super().tx() as c:
+            c.create_function("ended", 2, catalog.ended)  # a query's rule is the sweep's own
+            yield c

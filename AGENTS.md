@@ -25,8 +25,9 @@ how to run it; this file holds what the code does not say.
   this sweep, or live cels go dark.
 - **Every source is searched in every sweep, twice a day** (owner's decision, 2026-12-16): do not add sweeps. A listing
   that comes and goes between two is never seen: replayed over six weeks, 4 of 342 cels.
-- **The email never mentions sweeps, searches or sources that failed** (owner's decision, 2026-12-16): `/runs` does, and
-  a sweep in which no search worked sends an alert. The model's notes say "you", never "he".
+- **The email never mentions sweeps, searches or sources that failed** (owner's decision, 2026-12-16): `/runs`
+  does, and when no search works an alert goes out, once until a sweep reads something again. The model's notes say
+  "you", never "he".
 - **The first sweep is a baseline.** Its cels carry `baseline = 1` and never reach a digest. So does a
   source (`baselined_sources`) or franchise (`baselined_franchises`) added later, until it has read once.
 - **The regular expression finds the franchise; the LLM may only narrow.** `catalog.keep` lets the LLM drop

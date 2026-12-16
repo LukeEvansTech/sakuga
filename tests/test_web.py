@@ -905,10 +905,30 @@ def test_ending_soonest_puts_the_nearest_end_first_and_no_end_last(env):
     assert " · " not in web.tile_days(views[2])
     assert views[3]["on_market"].endswith(" · ends in 5 h")
     assert web.ends_words(later(seconds=-5)) == "ending now"
-    assert web.ends_words(later(hours=-3)) == "end time passed"
-    db.run("UPDATE listings SET ends = ? WHERE cel_id = 1", later(hours=-3))  # over, so after cel 3
-    order = [r["id"] for r in web.catalogue_rows(db, {**web.DEFAULTS, "sort": "ending"})]
-    assert order.index(3) < order.index(1)
+
+
+def test_an_auction_past_its_end_says_so_and_hides_no_other(env):
+    _, db = env
+    db.run("UPDATE cels SET available = 1, rejected = 0")
+    db.run("UPDATE listings SET active = 0, ok = 1, ends = NULL")
+
+    def put(lid, cel, info, **end):
+        db.run(
+            "INSERT INTO listings (id, source, cel_id, title, url, franchise, kind, info, auction, ok, active, ends,"
+            " first_seen, last_seen) VALUES (?, 'Yahoo', ?, 't', 'u', 'goku', 'cel', ?, 1, 1, 1, ?, ?, ?)",
+            *(lid, cel, info, later(**end), T, T),
+        )
+
+    put("yahoo:over", 1, "残り時間 3時間", hours=-3)
+    put("yahoo:day", 2, "残り時間 1日", hours=-3)  # whole days: up to 21 hours may be left
+    put("yahoo:other", 3, "残り時間 3時間", hours=-3)
+    put("yahoo:runs", 3, "残り時間 5時間", hours=5, minutes=30)
+    rows = web.catalogue_rows(db, web.DEFAULTS | {"sort": "ending"})
+    assert [r["id"] for r in rows][:3] == [2, 3, 1]
+    said = {r["id"]: web.cel_view(db, r)["ends_text"] for r in rows}
+    assert said == {1: "end time passed", 2: "ending now", 3: "ends in 5 h"} | {
+        k: None for k in said if k > 3
+    }
 
 
 def test_a_listing_ends_by_when_its_row_was_read_not_when_it_was_stored(env):
