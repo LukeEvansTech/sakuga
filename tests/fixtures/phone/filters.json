@@ -44,6 +44,11 @@
       "value": "bebop",
       "label": "Bebop",
       "for_sale": 0
+    },
+    {
+      "value": "totoro",
+      "label": "Totoro",
+      "for_sale": 0
     }
   ],
   "source": [

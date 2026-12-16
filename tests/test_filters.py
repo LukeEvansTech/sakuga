@@ -106,6 +106,8 @@ def test_new_franchises_on_real_titles():
     assert franchise_of("", "Princess Mononoke Ashitaka cel") == "mononoke"
     assert franchise_of("", "Mononoke Kusuriuri cel") is None  # the 2007 series
     assert franchise_of("ビー・バップ・ハイスクール セル画") is None
+    # a Mandarake auction lot missed until 2026-12-16: the show was not followed
+    assert k("となりのトトロ セル / サツキ/メイ/大トトロ", auction=True) == ("totoro", "cel")
 
 
 def test_the_other_goku_and_cell_the_villain():

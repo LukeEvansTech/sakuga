@@ -126,6 +126,16 @@ FRANCHISES: dict[str, dict[str, Any]] = {
         "ebay": "cowboy bebop",
         "genga": False,
     },
+    "totoro": {
+        "label": "Totoro",
+        "name": "My Neighbor Totoro",
+        "jp": ["トトロ"],
+        "en": ["totoro"],
+        "buyee": ["トトロ"],
+        "mercari": ["トトロ セル画"],
+        "ebay": "totoro",
+        "genga": False,
+    },
 }
 
 JUNK = re.compile(
