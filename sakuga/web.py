@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
-import json
 import threading
 import time
 from pathlib import Path
@@ -22,7 +21,7 @@ from fastapi.responses import (
     RedirectResponse,
 )
 from fastapi.templating import Jinja2Templates
-from fieldkit import api, design, guard
+from fieldkit import api, design, editions, guard
 from fieldkit import images as fkimages
 from fieldkit import mail as fkmail
 from fieldkit import metrics, pages, runs, scheduler
@@ -282,28 +281,25 @@ def today_view(db: DB) -> dict:
 
 def edition_view(db: DB, key: str, timezone: str) -> dict | None:
     """The email's own selection, in order, with current availability and prices."""
-    if not key.isascii() or not key.isdigit() or len(key) > 12:
-        return None
-    edition = db.one("SELECT created, selection FROM mail_editions WHERE id = ?", int(key))
-    if not edition:
-        return None
-    selection = json.loads(edition["selection"])
-    rows = db.all(
+    edition = editions.read(
+        db,
+        key,
         "SELECT c.* FROM json_each(?) e JOIN cels c ON c.id = json_extract(e.value, '$[0]')"
         " AND c.instance = json_extract(e.value, '$[1]') WHERE c.rejected = 0 ORDER BY e.key",
-        edition["selection"],
     )
-    missing = len(selection) - len(rows)
+    if edition is None:
+        return None
+    missing = edition.missing
     notice = ""
     if missing:
         verb = "is" if missing == 1 else "are"
         notice = f"{pages.count(missing, 'cel')} from this email {verb} no longer in the catalogue."
-    elif not selection:
+    elif not edition.selection:
         notice = "There were no new cels in this email."
     return {
-        "title": f"Digest of {pages.local(edition['created'], timezone)}",
+        "title": f"Digest of {pages.local(edition.created, timezone)}",
         "notice": notice,
-        "cels": [cel_view(db, row) for row in rows],
+        "cels": [cel_view(db, row) for row in edition.rows],
     }
 
 
@@ -479,7 +475,8 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         # the version the page was drawn with: a press from a page gone stale changes nothing
         seen = int(form["seen"]) if form.get("seen", "").isdecimal() else -1
         with contextlib.suppress(votes.Stale):
-            was, rev = await run_in_threadpool(votes.put, db, cel_id, rating, seen) or ("", 0)
+            result = await run_in_threadpool(votes.put, db, cel_id, rating, seen)
+            was, rev = result or ("", 0)
             if was == rating:  # pressed again, the button lets go
                 await run_in_threadpool(votes.put, db, cel_id, "", rev)
         back = form.get("return", "")

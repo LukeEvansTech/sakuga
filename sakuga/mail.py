@@ -10,11 +10,10 @@ missed while the relay was down goes in the next one.
 from __future__ import annotations
 
 import datetime as dt
-import json
 import logging
 from pathlib import Path
 
-from fieldkit import design
+from fieldkit import design, editions
 from fieldkit import mail as fkmail
 from fieldkit import notify
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, select_autoescape
@@ -191,10 +190,9 @@ def run(db: DB, s: Settings) -> tuple[str, list[int]]:
     g = gather(db, dt.datetime.now(ZoneInfo(s.common.timezone)))
     # Commit the ordered selection before handing the message to the relay. A restart
     # between acceptance and marking must not break a link already in an inbox.
-    g["edition"] = db.run(
-        "INSERT INTO mail_editions (selection) VALUES (?)",
-        json.dumps([(c["id"], c["instance"]) for c in g["cels"]]),
-    )
+    selection = [(c["id"], c["instance"]) for c in g["cels"]]
+    g["edition"] = editions.save(db, selection)
+    delivered = []
     res = send(s, g)
     # in the history, and an alert when it failed: the digest is not a run, so nothing else tells
     link = f"/digest/{g['edition']}" if res == "sent" else "/runs"
@@ -202,9 +200,13 @@ def run(db: DB, s: Settings) -> tuple[str, list[int]]:
     if res == "sent":
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         with db.tx() as con:
-            con.executemany(
-                "UPDATE cels SET mailed = ? WHERE id = ?", [(stamp, c["id"]) for c in g["cels"]]
-            )
+            for cel_id, instance in selection:
+                marked = con.execute(
+                    "UPDATE cels SET mailed = ? WHERE id = ? AND instance = ?",
+                    (stamp, cel_id, instance),
+                )
+                if marked.rowcount:
+                    delivered.append(cel_id)
         # The web copy: photos by address, and no icon (the page is the app's own).
         web = render(
             s,
@@ -218,4 +220,4 @@ def run(db: DB, s: Settings) -> tuple[str, list[int]]:
         db.put(LAST_HTML, web)
     db.put(LAST_RESULT, f"{dt.datetime.now().isoformat(timespec='minutes')} {res}")
     log.info("digest email of %d cels: %s", len(g["cels"]), res)
-    return res, [c["id"] for c in g["cels"]] if res == "sent" else []
+    return res, delivered
