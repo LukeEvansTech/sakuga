@@ -29,8 +29,12 @@ log = logging.getLogger(__name__)
 LAST_HTML = "mail_last_html"  # kv: the last sent email, with web photo links
 LAST_RESULT = "mail_last_result"
 MAX_PHOTOS = 60  # photos per email; later cels are listed without one
-PHOTO = 1116  # px, longest side: twice the 558 the email draws, for a phone's screen
-PHOTO_BYTES = 15_000_000  # all the photos: a relay stops at 25 MB, and encoding adds a third
+# px, longest side: twice the 558 the email draws, for a phone's screen, then less on a busy day.
+# shortcut: 60 photos at 300 px take under 1.9 MB; add a smaller side if MAX_PHOTOS grows
+SIDES = (1116, 930, 744, 558, 420, 300)
+# All the photos. Microsoft takes 4 MB a message, and the photos are encoded twice on the way, which
+# adds over three quarters. The relay says yes before it asks Microsoft, so too big would be lost.
+PHOTO_BYTES = 1_900_000
 VOTE = "/mail/vote"  # a Good or Bad in an email sent before 2026-12-16; drop after 2027-01-15
 CODES = {
     "Yahoo": "Y",
@@ -160,13 +164,14 @@ def send(s: Settings, g: dict) -> str:
     c = s.common
     photos = fkmail.Photos(domain="sakuga", limit=MAX_PHOTOS + 1)
     photos.add("icon", design.icon_jpeg("sakuga"))
-    used = 0
-    for image in dict.fromkeys(cel["image"] for cel in g["cels"] if cel["image"]):
-        best = s.img_dir / images.full(s.img_dir, image)
-        # past half the room the rest are drawn smaller; one that does not fit is left out
-        jpeg = fkmail.thumb(best, PHOTO if used < PHOTO_BYTES / 2 else PHOTO // 2) or b""
-        if used + len(jpeg) <= PHOTO_BYTES and photos.add(image, jpeg):
-            used += len(jpeg)
+    names = list(dict.fromkeys(cel["image"] for cel in g["cels"] if cel["image"]))[:MAX_PHOTOS]
+    jpegs: dict[str, bytes | None] = {}
+    for side in SIDES:  # all of them smaller, rather than some cels without a photo
+        jpegs = {n: fkmail.thumb(s.img_dir / images.full(s.img_dir, n), side) for n in names}
+        if sum(len(j or b"") for j in jpegs.values()) <= PHOTO_BYTES:
+            break
+    for name, jpeg in jpegs.items():
+        photos.add(name, jpeg)
     html, text = render(s, g, photos.src)
     return fkmail.send(
         c.smtp_host, c.smtp_port, c.mail_from, c.mail_to, subject(g), html, text, photos, "Sakuga"
