@@ -1,11 +1,13 @@
 import sqlite3
 
 import pytest
+from sakuga import catalog
 from sakuga.db import DB, SCHEMA
 
 KV = "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);\n"
 MIGRATED = [
     ("listings", "checked"),
+    ("listings", "ends"),
     ("cels", "rejected"),
     ("cels", "mailed"),
     ("listings", "asked"),
@@ -85,3 +87,46 @@ def test_fresh_database(tmp_path):
     db = DB(check_path)
     db.put("a", 1)
     assert DB(check_path).get("a", 0) == 1
+
+
+@pytest.mark.parametrize("partial", [False, True])
+def test_auction_ends_resume_after_interruption(tmp_path, monkeypatch, partial):
+    path = tmp_path / "before.db"
+    old_db(path, [("listings", "ends")])
+    with sqlite3.connect(path) as con:
+        con.executemany(
+            "INSERT INTO listings (id, source, title, url, franchise, kind, first_seen, last_seen,"
+            " auction, info) VALUES (?, 'y', 't', 'u', 'eva', 'cel', 't', '2026-12-01 10:00:00', 1, ?)",
+            [("a", "4 hours"), ("b", "2 hours"), ("c", "unknown"), ("d", "1 day")],
+        )
+        if partial:  # an earlier release left a column and one known earlier end
+            con.execute("ALTER TABLE listings ADD COLUMN ends TEXT")
+            con.execute("UPDATE listings SET ends = '2026-12-01 11:00:00' WHERE id = 'a'")
+    con.close()
+    calls, ends = [], catalog.ends
+
+    def interrupted(info, seen):
+        calls.append(info)
+        if len(calls) == 2:
+            raise RuntimeError("interrupted")
+        return ends(info, seen)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(catalog, "ends", interrupted)
+        with pytest.raises(RuntimeError, match="interrupted"):
+            DB(path)
+    with sqlite3.connect(path) as con:
+        assert "auction_ends_v1" not in {r[0] for r in con.execute("SELECT key FROM kv")}
+        assert ("ends" in {r[1] for r in con.execute("PRAGMA table_info(listings)")}) == partial
+        if partial:
+            assert con.execute("SELECT ends FROM listings WHERE id = 'b'").fetchone()[0] is None
+    con.close()
+    for _ in range(2):
+        db = DB(path)
+        assert [r["ends"] for r in db.all("SELECT ends FROM listings ORDER BY id")] == [
+            "2026-12-01 11:00:00" if partial else "2026-12-01 14:00:00",
+            "2026-12-01 12:00:00",
+            None,
+            "2026-12-02 10:00:00",
+        ]
+        assert db.get("auction_ends_v1", False)

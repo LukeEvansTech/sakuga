@@ -90,7 +90,7 @@ CREATE TABLE IF NOT EXISTS digests (
 
 
 def migrate(c: sqlite3.Connection) -> None:
-    """Columns added after the first release of the schema, and the one backfill."""
+    """Columns added after the first release of the schema, and their backfills."""
     cels = columns(c, "cels")
     add_column(c, "listings", "checked", "TEXT")
     # hidden by a later LLM verdict; kept for its id and history
@@ -110,14 +110,22 @@ def migrate(c: sqlite3.Connection) -> None:
         )
         c.execute("COMMIT")
     add_column(c, "listings", "asked", "TEXT")  # when backfill last asked the LLM
-    if "ends" not in columns(c, "listings"):  # an auction's earliest end, from its time left
+    # Older versions could leave the column in place without its backfill. A marker,
+    # committed with the schema change and all rows, also covers those catalogues.
+    c.commit()
+    c.execute("BEGIN IMMEDIATE")
+    if not c.execute("SELECT 1 FROM kv WHERE key = 'auction_ends_v1'").fetchone():
         add_column(c, "listings", "ends", "TEXT")
         rows = c.execute(
-            "SELECT id, info, last_seen FROM listings WHERE active = 1 AND auction = 1"
+            "SELECT id, info, last_seen FROM listings"
+            " WHERE active = 1 AND auction = 1 AND ends IS NULL ORDER BY id"
         ).fetchall()
         for r in rows:
             e = catalog.ends(r[1], r[2])
-            c.execute("UPDATE listings SET ends = ? WHERE id = ?", (e and e[0], r[0]))
+            if e:
+                c.execute("UPDATE listings SET ends = ? WHERE id = ?", (e[0], r[0]))
+        c.execute("INSERT INTO kv (key, value) VALUES ('auction_ends_v1', 'true')")
+    c.commit()
     add_column(c, "listings", "photos", "TEXT")  # further photo files stored so far (JSON)
     add_column(c, "listings", "recheck", "INTEGER NOT NULL DEFAULT 0")  # new photos: ask again
     add_column(c, "listings", "photos_tried", "TEXT")  # item page last opened for photos
