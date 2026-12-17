@@ -331,3 +331,20 @@ def test_a_failed_email_sends_one_alert_until_one_goes(mailed, monkeypatch):
     FakeSMTP.fail = True
     mail.run(db, s)
     assert told() == 2
+
+
+def test_a_replacement_cel_is_neither_shown_nor_marked_as_mailed(mailed, monkeypatch):
+    s, db = mailed
+
+    def replace(_settings, gathered):
+        assert db.one("SELECT id FROM mail_editions WHERE id = ?", gathered["edition"])
+        db.run("UPDATE cels SET instance = 'replacement' WHERE id = 3")
+        return "sent"
+
+    monkeypatch.setattr(mail, "send", replace)
+    assert mail.run(db, s) == ("sent", [2])
+    assert db.one("SELECT mailed FROM cels WHERE id = 3")["mailed"] is None
+    web = TestClient(create_app(s, db), base_url=s.common.public_url)
+    saved = web.get("/api/v1/digest/1").json()
+    assert [c["id"] for c in saved["cels"]] == [2]
+    assert "1 cel" in saved["notice"]

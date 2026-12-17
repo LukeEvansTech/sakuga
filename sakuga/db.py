@@ -12,12 +12,12 @@ from pathlib import Path
 from typing import Iterator
 
 from fieldkit import db as fkdb
-from fieldkit import runs
+from fieldkit import editions, runs
 from fieldkit.db import add_column, columns
 
 from . import catalog
 
-SCHEMA = runs.SCHEMA + """
+SCHEMA = runs.SCHEMA + editions.SCHEMA + """
 CREATE TABLE IF NOT EXISTS cels (
     id INTEGER PRIMARY KEY,
     franchise TEXT NOT NULL,
@@ -79,12 +79,6 @@ CREATE TABLE IF NOT EXISTS same (
     b TEXT NOT NULL,
     same INTEGER NOT NULL,
     PRIMARY KEY (a, b)
-);
--- The email can carry a different selection from the pushed digest, including none.
-CREATE TABLE IF NOT EXISTS mail_editions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    created TEXT NOT NULL DEFAULT (datetime('now')),
-    selection TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS digests (
     id INTEGER PRIMARY KEY,
