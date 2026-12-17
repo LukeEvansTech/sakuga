@@ -132,25 +132,33 @@ def _facts(c: dict) -> str:
     return " · ".join(p for p in parts if p)
 
 
-def render(s: Settings, g: dict, src) -> tuple[str, str]:
+def render(s: Settings, g: dict, src, *, web: bool = False) -> tuple[str, str]:
     """(html, plain text). ``src(key)`` returns a photo's address, or '' for none."""
     title = subject(g)
     n = len(g["cels"])
     path = f"/digest/{g['edition']}" if "edition" in g else "/today"
-    html = ENV.get_template("mail.html").render(
-        d=design.mail("sakuga"),
-        g=g,
-        src=src,
-        link=s.common.link,
-        open=fkmail.open_link(s.common, path, path[1:]),
-        destination=s.common.link(path),
-        subject=title,
-        heading=f"{n} new cel{'s' if n != 1 else ''}" if n else "No new cels",
-        summary="".join(f"{k} {label}, " for label, k in g["by"])[:-2]
+    template = ENV.get_template("mail.html")
+    context = {
+        "d": design.mail("sakuga"),
+        "g": g,
+        "src": src,
+        "link": s.common.link,
+        "open": fkmail.open_link(s.common, path, path[1:]),
+        "destination": s.common.link(path),
+        "subject": title,
+        "heading": f"{n} new cel{'s' if n != 1 else ''}" if n else "No new cels",
+        "summary": "".join(f"{k} {label}, " for label, k in g["by"])[:-2]
         + (". " if g["by"] else "")
         + f"{g['available']} for sale in all.",
-        price=_price,
-        facts=_facts,
+        "price": _price,
+        "facts": _facts,
+    }
+    html = (
+        template.render(**context)
+        if web
+        else fkmail.render(
+            template, count=n, edition=s.common.link(path) if "edition" in g else "", **context
+        )
     )
     lines = [title, ""]
     for c in g["cels"]:
@@ -216,6 +224,7 @@ def run(db: DB, s: Settings) -> tuple[str, list[int]]:
                 if key and key != "icon"
                 else ""
             ),
+            web=True,
         )[0]
         db.put(LAST_HTML, web)
     db.put(LAST_RESULT, f"{dt.datetime.now().isoformat(timespec='minutes')} {res}")

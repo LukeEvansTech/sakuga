@@ -107,12 +107,13 @@ def test_digest_email_result_splits_into_its_time_and_word():
     }
 
 
-def test_runs_reloads_itself_only_while_sweeping(env):
+def test_runs_asks_for_updates_only_while_sweeping(env):
     s, db = env
     c = TestClient(create_app(s, db))
-    assert 'http-equiv="refresh"' not in c.get("/runs").text
+    assert "data-runs-refresh" not in c.get("/runs").text
     with runs.only(db):
-        assert 'http-equiv="refresh"' in c.get("/runs").text
+        active = c.get("/runs").text
+        assert 'data-runs-refresh="/runs"' in active and 'http-equiv="refresh"' not in active
 
 
 def test_runs_words_the_schedule(env):

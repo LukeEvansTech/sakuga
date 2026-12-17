@@ -30,6 +30,29 @@ def test_put_sets_once_and_refuses_a_stale_write(env):
         votes.put(db, 2, "maybe")
 
 
+@pytest.mark.parametrize("back", ["/today", "/catalogue?show=good&sort=price", "", "//elsewhere"])
+def test_a_stale_button_shows_the_latest_rating_even_when_the_cel_has_left_the_list(env, back):
+    s, db = env
+    client = TestClient(create_app(s, db))
+    votes.put(db, 2, "good")
+    votes.put(db, 2, "bad")
+    for old in ("good", "bad"):
+        result = client.post("/cel/2/vote", data={"rating": old, "seen": "1", "return": back})
+        assert result.history[0].status_code == 303 and vote(db, 2) == ("bad", 2)
+        assert "Your change was not saved." in result.text and "now shows Bad" in result.text
+        if back.startswith(("/today", "/catalogue")):
+            assert result.history[0].headers["location"].startswith(back)
+            assert 'id="c2"' not in result.text
+        else:
+            assert result.url.path == "/cel/2"
+    fresh = client.post(
+        "/cel/2/vote",
+        data={"rating": "bad", "seen": "2", "return": "/catalogue?show=all&conflict=2"},
+    )
+    assert fresh.history[0].headers["location"] == "/catalogue?show=all#c2"
+    assert "Your change was not saved" not in fresh.text and vote(db, 2) == (None, 3)
+
+
 def test_a_cel_rated_bad_leaves_the_lists(env):
     s, db = env
     c = TestClient(create_app(s, db))
