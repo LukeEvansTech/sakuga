@@ -101,6 +101,15 @@ def migrate(c: sqlite3.Connection) -> None:
     add_column(c, "listings", "checked", "TEXT")
     # hidden by a later LLM verdict; kept for its id and history
     add_column(c, "cels", "rejected", "INTEGER NOT NULL DEFAULT 0")
+    # Regrouping may move first_seen backwards, and deleting the newest cel frees
+    # its row number. A discovery keeps this identity through every merge it survives.
+    add_column(c, "cels", "instance", "TEXT")
+    c.execute(
+        "CREATE TRIGGER IF NOT EXISTS assign_cel_instance AFTER INSERT ON cels"
+        " WHEN NEW.instance IS NULL BEGIN"
+        " UPDATE cels SET instance = hex(randomblob(16)) WHERE id = NEW.id; END"
+    )
+    c.execute("UPDATE cels SET instance = hex(randomblob(16)) WHERE instance IS NULL")
     add_column(c, "cels", "vote", "TEXT")  # the owner's verdict: good, bad or none
     add_column(c, "cels", "vote_rev", "INTEGER NOT NULL DEFAULT 0")  # counts its changes
     add_column(c, "cels", "voted", "TEXT")  # when the verdict last changed

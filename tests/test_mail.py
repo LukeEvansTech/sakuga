@@ -166,6 +166,12 @@ def test_new_cel_after_an_email(mailed):  # pylint: disable=redefined-outer-name
         T,
     )
     assert [c["id"] for c in mail.gather(db)["cels"]] == [3]
+    # An older discovery joined cel 2. Cel 3's replacement shares its old timestamp.
+    db.run("UPDATE cels SET first_seen = '2025-01-01 10:00:00' WHERE id = 2")
+    web = TestClient(create_app(s, db), base_url=s.common.public_url)
+    assert [c["id"] for c in web.get("/api/v1/digest/1").json()["cels"]] == [2]
+    page = web.get("/digest/1").text
+    assert "Rei Ayanami 2" in page and "Asuka" not in page
 
 
 def test_migration_marks_what_pushover_announced(tmp_path):

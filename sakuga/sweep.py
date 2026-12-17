@@ -789,7 +789,7 @@ def _instant(db: DB, s: Settings) -> list[str]:
         r = delivery.deliver(
             db,
             s.common,
-            f"cel/{cel_id}/{cel['first_seen']}",
+            f"cel/{cel_id}/{cel['instance']}",
             title,
             body,
             s.common.link(f"/cel/{cel_id}"),

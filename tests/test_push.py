@@ -232,6 +232,7 @@ def test_an_alert_is_marked_sent_on_the_channels_answer_not_the_phones(app, monk
     assert sweep.digest(db, s) == refused
     assert sweep.pending(db)
     assert len(apple.requests) == 2  # the phone took both, and neither is marked
+    db.run("UPDATE cels SET first_seen = '2025-12-31 09:00:00' WHERE id = 2")
     retried = pushover(monkeypatch)
     assert sweep.instant(db, s) == ["cel 2: sent"]
     assert len(retried) == 1 and len(apple.requests) == 2

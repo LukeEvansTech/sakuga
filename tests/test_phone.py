@@ -138,7 +138,7 @@ def seed(db):
         "2026-01-02 08:00:00",
         json.dumps(
             [
-                (r["id"], r["first_seen"])
+                (r["id"], r["instance"])
                 for r in db.all("SELECT * FROM cels WHERE id IN (1,2,4) ORDER BY id DESC")
             ]
         ),

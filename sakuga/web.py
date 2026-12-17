@@ -290,7 +290,7 @@ def edition_view(db: DB, key: str, timezone: str) -> dict | None:
     selection = json.loads(edition["selection"])
     rows = db.all(
         "SELECT c.* FROM json_each(?) e JOIN cels c ON c.id = json_extract(e.value, '$[0]')"
-        " AND c.first_seen = json_extract(e.value, '$[1]') WHERE c.rejected = 0 ORDER BY e.key",
+        " AND c.instance = json_extract(e.value, '$[1]') WHERE c.rejected = 0 ORDER BY e.key",
         edition["selection"],
     )
     missing = len(selection) - len(rows)

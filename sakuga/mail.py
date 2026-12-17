@@ -193,7 +193,7 @@ def run(db: DB, s: Settings) -> tuple[str, list[int]]:
     # between acceptance and marking must not break a link already in an inbox.
     g["edition"] = db.run(
         "INSERT INTO mail_editions (selection) VALUES (?)",
-        json.dumps([(c["id"], c["first_seen"]) for c in g["cels"]]),
+        json.dumps([(c["id"], c["instance"]) for c in g["cels"]]),
     )
     res = send(s, g)
     # in the history, and an alert when it failed: the digest is not a run, so nothing else tells
