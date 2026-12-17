@@ -30,7 +30,7 @@ LAST_HTML = "mail_last_html"  # kv: the last sent email, with web photo links
 LAST_RESULT = "mail_last_result"
 MAX_PHOTOS = 60  # photos per email; later cels are listed without one
 # px, longest side: twice the 558 the email draws, for a phone's screen, then less on a busy day.
-# shortcut: 60 photos of pure noise fit at 200 px; add a smaller side if MAX_PHOTOS grows
+# shortcut: the 60 heaviest real photos fit at 420 px; add a smaller side if MAX_PHOTOS grows
 SIDES = (1116, 930, 744, 558, 420, 300, 200)
 # All the photos. Microsoft takes 4 MB a message, and the photos are encoded twice on the way, which
 # adds over three quarters. The relay says yes before it asks Microsoft, so too big would be lost.
