@@ -224,17 +224,23 @@ def test_each_site_says_its_own_price_and_how_it_sells():
     assert mail.place(row)[1:] == ("", "u", "auction")
 
 
-def test_the_photos_stop_at_what_a_relay_takes(mailed, monkeypatch):
+def test_a_busy_days_photos_shrink_until_they_all_fit(mailed, monkeypatch):
     s, db = mailed
     sides, sent = [], []
-    monkeypatch.setattr(mail, "PHOTO_BYTES", 1000)
-    monkeypatch.setattr(mail.fkmail, "thumb", lambda _p, side: sides.append(side) or b"x" * 300)
+    monkeypatch.setattr(mail, "PHOTO_BYTES", 2000)
+    monkeypatch.setattr(mail.fkmail, "thumb", lambda _p, side: sides.append(side) or b"x" * side)
     monkeypatch.setattr(mail.fkmail, "send", lambda *a: sent.append(a[7]) or "sent")
     g = mail.gather(db)
-    g["cels"] = [{**g["cels"][0], "image": f"{n}.jpg"} for n in (0, 0, 1, 2, 3, 4)]
+    cel = g["cels"][0]
+    g["cels"] = [{**cel, "image": "0.jpg"}]
     assert mail.send(s, g) == "sent"
-    assert sides == [1116, 1116, 558, 558, 558]  # past half the room, at half the size
-    assert len(sent[0].parts) == 1 + 3  # the icon and the three that fit
+    assert sides == [1116]  # a quiet day keeps the full size
+    sides.clear()
+    g["cels"] = [{**cel, "image": f"{n}.jpg"} for n in (0, 0, 1, 2)]
+    assert mail.send(s, g) == "sent"
+    assert sides == [1116] * 3 + [930] * 3 + [744] * 3 + [558] * 3
+    assert len(sent[1].parts) == 1 + 3  # the icon and every photo
+    assert {len(data) for _cid, data in list(sent[1].parts.values())[1:]} == {558}
 
 
 def test_the_emails_button_opens_today_in_the_app_or_on_the_page(mailed):
