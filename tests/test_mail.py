@@ -97,14 +97,9 @@ def test_email_alone_delivers_the_digest(mailed, monkeypatch):
     assert "Rei Ayanami 1" not in html  # the first sweep's catalogue is not news
     assert "https://sakuga.example.invalid/cel/2" in html
     assert "cid:" in html  # the photo is attached, not linked
-    # each sighting still for sale is a line with its own button
-    assert (
-        html.count('href="https://example.invalid/x"') == 2 and 'aria-label="Open at Buyee"' in html
-    )
-    assert (
-        html.count('href="https://example.invalid/m"') == 1
-        and 'aria-label="Open at Mercari"' in html
-    )
+    # each sighting still for sale has a linked name and its own price
+    assert html.count('href="https://example.invalid/x"') == 2 and ">Buyee</a>" in html
+    assert html.count('href="https://example.invalid/m"') == 1 and ">Mercari</a>" in html
     inline = [p for p in msg.walk() if p.get_content_type() == "image/jpeg"]
     # the app's icon and the photo's thumbnail
     assert len(inline) == 2 and all(len(p.get_content()) < 20_000 for p in inline)
@@ -262,8 +257,11 @@ def test_the_emails_button_opens_today_in_the_app_or_on_the_page(mailed):
         assert web.get(path, headers=safari).headers["location"] == "/today?fk_open=today"
 
 
-def test_each_email_keeps_its_own_selection_on_the_web_and_phone(mailed):
+@pytest.mark.parametrize("compact", [True, False])
+def test_each_email_keeps_its_own_selection_on_the_web_and_phone(mailed, monkeypatch, compact):
     s, db = mailed
+    if compact:
+        monkeypatch.setattr(mail.fkmail, "CLIPPED", 1000)
     assert sweep.digest(db, s) == "sent"
     db.run(
         "INSERT INTO cels (id, franchise, kind, title_en, first_seen, last_seen)"
@@ -279,6 +277,14 @@ def test_each_email_keeps_its_own_selection_on_the_web_and_phone(mailed):
         html = msg.get_body(("html",)).get_content()
         path = re.search(r'href="[^"]*?(/open\?[^"]+)"', html)[1].replace("&amp;", "&")
         target = f"/digest/{key}"
+        if compact:
+            assert (
+                html.index(s.common.link(target))
+                < html.index("Read the full edition")
+                < html.index('class="fk-line"')
+            )
+            assert f"Compact view · {len(ids)} item" in html
+            assert "Compact view" not in db.get(mail.LAST_HTML, "")
         assert s.common.link(target) in msg.get_body(("plain",)).get_content()
         assert web.get(path).headers["location"] == target
         mobile = web.get(path, headers={"user-agent": "iPhone"}).headers["location"]

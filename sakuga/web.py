@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import datetime as dt
 import threading
 import time
@@ -362,6 +361,25 @@ def cel_detail(db: DB, cel_id: int) -> dict | None:
     return {"c": c, "history": history, "photos": photos}
 
 
+def rating_notices(db: DB, conflict: int, shown: list[dict]) -> list[tuple[str, str]]:
+    """Prefer the rating displayed on the page. A newer Bad vote may have hidden the cel."""
+    if not 0 < conflict <= 10**12:
+        return []
+    current = next((c for c in shown if c["id"] == conflict), None) or db.one(
+        "SELECT title_en, title_jp, vote FROM cels WHERE id = ? AND rejected = 0", conflict
+    )
+    if not current:
+        return [("bad", "Your change was not saved. This cel is no longer available.")]
+    name = current["title_en"] or current["title_jp"] or f"Cel {conflict}"
+    choice = (current["vote"] or "no rating").capitalize()
+    return [
+        (
+            "bad",
+            f"Your change was not saved. {name} now shows {choice}. Review the current rating before trying again.",
+        )
+    ]
+
+
 def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False) -> FastAPI:
     db = db or DB(s.common.db_path)
     app = FastAPI(
@@ -432,8 +450,10 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         return RedirectResponse("/today", status_code=302)
 
     @app.get("/today", response_class=HTMLResponse)
-    def today(request: Request):
-        return page(request, "today.html", "today", **today_view(db))
+    def today(request: Request, conflict: int = 0):
+        view = today_view(db)
+        notices = rating_notices(db, conflict, view["fresh"] + view["sent"])
+        return page(request, "today.html", "today", notices=notices, **view)
 
     @app.get("/catalogue", response_class=HTMLResponse)
     def catalogue(
@@ -443,6 +463,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         kind: str = "",
         sort: str = "newest",
         show: str = "available",
+        conflict: int = 0,
     ):
         f = {"franchise": franchise, "source": source, "kind": kind, "sort": sort, "show": show}
         cels = [cel_view(db, r) for r in catalogue_rows(db, f)]
@@ -451,6 +472,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             "catalogue.html",
             "catalogue",
             cels=cels,
+            notices=rating_notices(db, conflict, cels),
             counts=franchise_counts(db),
             f=f,
             sources=SOURCES,
@@ -460,11 +482,12 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         )
 
     @app.get("/cel/{cel_id}", response_class=HTMLResponse)
-    def cel(request: Request, cel_id: int):
+    def cel(request: Request, cel_id: int, conflict: int = 0):
         d = cel_detail(db, cel_id)
         if not d:
             raise pages.not_found("Cel not found", "Open the Catalogue", "/catalogue")
-        return page(request, "cel.html", "catalogue", **d)
+        notices = rating_notices(db, cel_id, [d["c"]]) if conflict == cel_id else []
+        return page(request, "cel.html", "catalogue", notices=notices, **d)
 
     @app.post("/cel/{cel_id}/vote")
     async def vote(request: Request, cel_id: CelId):
@@ -474,14 +497,22 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             raise HTTPException(400, "rating must be good or bad")
         # the version the page was drawn with: a press from a page gone stale changes nothing
         seen = int(form["seen"]) if form.get("seen", "").isdecimal() else -1
-        with contextlib.suppress(votes.Stale):
+        path, _, query = form.get("return", "").partition("?")
+        listed = path in ("/today", "/catalogue")
+        if not listed:
+            path = f"/cel/{cel_id}"
+        filters = (
+            {k: v for k, v in parse_qsl(query) if k in DEFAULTS} if path == "/catalogue" else {}
+        )
+        try:
             result = await run_in_threadpool(votes.put, db, cel_id, rating, seen)
-            was, rev = result or ("", 0)
-            if was == rating:  # pressed again, the button lets go
-                await run_in_threadpool(votes.put, db, cel_id, "", rev)
-        back = form.get("return", "")
-        listed = back in ("/today", "/catalogue") or back.startswith("/catalogue?")
-        target = f"{back}#c{cel_id}" if listed else f"/cel/{cel_id}"
+            if result and result[0] == rating:  # pressed again, the button lets go
+                result = await run_in_threadpool(votes.put, db, cel_id, "", result[1])
+        except votes.Stale:
+            return RedirectResponse(pages.href(path, filters, conflict=cel_id), status_code=303)
+        if not result:
+            raise pages.not_found("Cel not found", "Open the Catalogue", "/catalogue")
+        target = pages.href(path, filters) + (f"#c{cel_id}" if listed else "")
         return RedirectResponse(target, status_code=303)
 
     act, undo = mail_vote(db)
