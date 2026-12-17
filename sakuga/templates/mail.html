@@ -6,5 +6,5 @@
     {{ m.item(d, (cel.title or '') | trim or cel.code, link('/cel/' ~ cel.id), src(cel.image), price(cel), facts(cel), "Open cel",
               status="GAINAX limited" if cel.gainax else "", tone="warn", big=true, places=cel.places) }}
   {% endfor %}
-  {{ m.end(d, [], link("/today"), "Open Sakuga") }}
+  {{ m.end(d, [], destination, "Open Sakuga") }}
 {% endcall %}

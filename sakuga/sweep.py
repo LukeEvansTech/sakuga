@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from fieldkit import notify, runs
+from fieldkit import delivery, notify, runs
 
 from . import catalog, ebay, filters, images, mail, sources, votes
 from .config import Settings
@@ -784,19 +784,19 @@ def _instant(db: DB, s: Settings) -> list[str]:
             [price, lst["source"] if lst else "", cel["notes"]],
             "cel",
         )
-        # open: the phone API's cel route; collapse: a retry after a failed Pushover send replaces
-        # the phone's earlier alert.
-        r = notify.send(
-            s.common.apprise_urls,
+        # A refused channel is retried for the same discovery without repeating a
+        # confirmed phone alert. A reused id with a new discovery is a new event.
+        r = delivery.deliver(
+            db,
+            s.common,
+            f"cel/{cel_id}/{cel['instance']}",
             title,
             body,
             s.common.link(f"/cel/{cel_id}"),
             button,
-            db=db,
-            common=s.common,
             open=f"cels/{cel_id}",
             collapse=f"cels/{cel_id}",
-        )
+        ).required
         if r == "sent":  # marked only after the send succeeded
             db.run("UPDATE cels SET instant_sent = ? WHERE id = ?", now(), cel_id)
         out.append(f"cel {cel_id}: {r}")

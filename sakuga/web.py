@@ -1,10 +1,11 @@
-"""Web UI and the phone's JSON under /api/v1. The digest opens /today; an instant alert opens
+"""Web UI and the phone's JSON under /api/v1. An email opens its own digest, an instant alert opens
 /cel/<id>. No login here: the gateway in front signs people in."""
 
 from __future__ import annotations
 
 import contextlib
 import datetime as dt
+import json
 import threading
 import time
 from pathlib import Path
@@ -279,6 +280,33 @@ def today_view(db: DB) -> dict:
     return {"fresh": fresh, "sent": sent, "digest": last, "available": total["n"] if total else 0}
 
 
+def edition_view(db: DB, key: str, timezone: str) -> dict | None:
+    """The email's own selection, in order, with current availability and prices."""
+    if not key.isascii() or not key.isdigit() or len(key) > 12:
+        return None
+    edition = db.one("SELECT created, selection FROM mail_editions WHERE id = ?", int(key))
+    if not edition:
+        return None
+    selection = json.loads(edition["selection"])
+    rows = db.all(
+        "SELECT c.* FROM json_each(?) e JOIN cels c ON c.id = json_extract(e.value, '$[0]')"
+        " AND c.instance = json_extract(e.value, '$[1]') WHERE c.rejected = 0 ORDER BY e.key",
+        edition["selection"],
+    )
+    missing = len(selection) - len(rows)
+    notice = ""
+    if missing:
+        verb = "is" if missing == 1 else "are"
+        notice = f"{pages.count(missing, 'cel')} from this email {verb} no longer in the catalogue."
+    elif not selection:
+        notice = "There were no new cels in this email."
+    return {
+        "title": f"Digest of {pages.local(edition['created'], timezone)}",
+        "notice": notice,
+        "cels": [cel_view(db, row) for row in rows],
+    }
+
+
 def mail_vote(db: DB):
     """``act`` and ``undo`` for ``pages.mail_action``: a Good or Bad pressed in the email, set
     through the write the page and the phone use. Undo puts back what the press replaced, and
@@ -503,6 +531,13 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             raise pages.not_found("No digest email sent yet", "Open Runs", "/runs")
         return HTMLResponse(html)
 
+    @app.get("/digest/{key}", response_class=HTMLResponse)
+    def edition(request: Request, key: str):
+        found = edition_view(db, key, s.common.timezone)
+        if found is None:
+            raise pages.not_found("No such digest", "Open Today", "/today")
+        return page(request, "digest.html", "today", **found)
+
     # a name is the hash of the photo's original bytes, the larger copy's too: never new content
     fkimages.mount(app, s.img_dir)
 
@@ -655,6 +690,13 @@ def mount_phone(  # pylint: disable=too-many-locals
             "sent": [card(c, new=bool(c["available"])) for c in v["sent"]],
             "available": v["available"],
         }
+
+    @app.get("/api/v1/digest/{key}")
+    def edition(key: str) -> dict[str, Any]:
+        found = edition_view(db, key, s.common.timezone)
+        if found is None:
+            raise api.Problem(404, "No such digest.")
+        return {**found, "cels": [card(c) for c in found["cels"]]}
 
     @app.get("/api/v1/filters")
     def filters() -> dict[str, Any]:

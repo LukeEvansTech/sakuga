@@ -199,10 +199,13 @@ def test_digest_off_keeps_cels_pending(env):
 def test_instant_alert_retries_and_skips_digest(env, monkeypatch):
     s, db = env
     db.run("UPDATE cels SET gainax = 1 WHERE id = 2")
-    monkeypatch.setattr(notify, "send", lambda *a, **k: "failed: down")
+    s = dataclasses.replace(
+        s, common=dataclasses.replace(s.common, apprise_urls="json://localhost")
+    )
+    monkeypatch.setattr(notify, "channel_result", lambda *a: "failed")
     sweep.instant(db, s)
     assert db.one("SELECT instant_sent FROM cels WHERE id = 2")["instant_sent"] is None
-    monkeypatch.setattr(notify, "send", lambda *a, **k: "sent")
+    monkeypatch.setattr(notify, "channel_result", lambda *a: "sent")
     assert sweep.instant(db, s) == ["cel 2: sent"]  # retried on the next sweep
     assert [c["id"] for c in sweep.pending(db)] == [3]  # announced once, not again in the digest
     assert {c["id"] for c in sweep.new_since_digest(db)} == {2, 3}  # still on Today
