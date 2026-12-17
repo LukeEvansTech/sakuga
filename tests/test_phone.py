@@ -134,6 +134,16 @@ def seed(db):
         "2026-01-02 08:00:00",
     )
     db.run(
+        "INSERT INTO mail_editions (id, created, selection) VALUES (1, ?, ?)",
+        "2026-01-02 08:00:00",
+        json.dumps(
+            [
+                (r["id"], r["first_seen"])
+                for r in db.all("SELECT * FROM cels WHERE id IN (1,2,4) ORDER BY id DESC")
+            ]
+        ),
+    )
+    db.run(
         "INSERT INTO runs (id, started, finished, status, trigger, listings, alerts)"
         " VALUES (1, '2026-01-03 07:00:00', '2026-01-03 07:03:10', 'partial', 'schedule', 4, '')"
     )
@@ -169,6 +179,7 @@ def made(tmp_path, monkeypatch):
         ("/api/v1/status", "status.json"),
         ("/api/v1/runs", "runs.json"),
         ("/api/v1/today", "today.json"),
+        ("/api/v1/digest/1", "digest.json"),
         ("/api/v1/filters", "filters.json"),
         ("/api/v1/cels", "cels.json"),
         ("/api/v1/cels?show=all&sort=price_desc&kind=genga", "cels-gone-genga.json"),

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "_cels.html" import grid %}
+{% import "fieldkit_page.html" as fkp %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+{{ fkp.page_head(title, level=1) }}
+<p><a href="/today">Open Today</a></p>
+{% if notice %}<p class="notice">{{ notice }}</p>{% endif %}
+{% if cels %}{{ grid(cels, title, read_only=true) }}{% endif %}
+{% endblock %}

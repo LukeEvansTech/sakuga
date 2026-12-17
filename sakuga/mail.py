@@ -10,6 +10,7 @@ missed while the relay was down goes in the next one.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 from pathlib import Path
 
@@ -136,12 +137,14 @@ def render(s: Settings, g: dict, src) -> tuple[str, str]:
     """(html, plain text). ``src(key)`` returns a photo's address, or '' for none."""
     title = subject(g)
     n = len(g["cels"])
+    path = f"/digest/{g['edition']}" if "edition" in g else "/today"
     html = ENV.get_template("mail.html").render(
         d=design.mail("sakuga"),
         g=g,
         src=src,
         link=s.common.link,
-        open=fkmail.open_link(s.common, "/today", "today"),
+        open=fkmail.open_link(s.common, path, path[1:]),
+        destination=s.common.link(path),
         subject=title,
         heading=f"{n} new cel{'s' if n != 1 else ''}" if n else "No new cels",
         summary="".join(f"{k} {label}, " for label, k in g["by"])[:-2]
@@ -155,7 +158,7 @@ def render(s: Settings, g: dict, src) -> tuple[str, str]:
         price = f"¥{c['yen']:,}" if c["yen"] else (f"£{c['gbp']:,.0f}" if c["gbp"] else "")
         url = s.common.link(f"/cel/{c['id']}")
         lines.append(f"{c['code']}  {c['title']}  {price}  {url}")
-    lines += ["", s.common.link("/today")]
+    lines += ["", s.common.link(path)]
     return html, "\n".join(lines)
 
 
@@ -186,9 +189,16 @@ def run(db: DB, s: Settings) -> tuple[str, list[int]]:
     from zoneinfo import ZoneInfo  # pylint: disable=import-outside-toplevel
 
     g = gather(db, dt.datetime.now(ZoneInfo(s.common.timezone)))
+    # Commit the ordered selection before handing the message to the relay. A restart
+    # between acceptance and marking must not break a link already in an inbox.
+    g["edition"] = db.run(
+        "INSERT INTO mail_editions (selection) VALUES (?)",
+        json.dumps([(c["id"], c["first_seen"]) for c in g["cels"]]),
+    )
     res = send(s, g)
     # in the history, and an alert when it failed: the digest is not a run, so nothing else tells
-    notify.keep(db, subject(g), "", res, link=s.common.link("/digest/last"), common=s.common)
+    link = f"/digest/{g['edition']}" if res == "sent" else "/runs"
+    notify.keep(db, subject(g), "", res, link=s.common.link(link), common=s.common)
     if res == "sent":
         stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         with db.tx() as con:

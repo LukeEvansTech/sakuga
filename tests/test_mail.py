@@ -108,7 +108,7 @@ def test_email_alone_delivers_the_digest(mailed, monkeypatch):
     inline = [p for p in msg.walk() if p.get_content_type() == "image/jpeg"]
     # the app's icon and the photo's thumbnail
     assert len(inline) == 2 and all(len(p.get_content()) < 20_000 for p in inline)
-    assert "https://sakuga.example.invalid/today" in html  # a way into the app, new cels or none
+    assert "https://sakuga.example.invalid/digest/1" in html
     assert 'class="fk-card"' in html and "prefers-color-scheme: light" in html  # the shared mail
     kept = db.all("SELECT title, status FROM fk_notifications")
     assert [(k["title"], k["status"]) for k in kept] == [("Sakuga: 3 new cels (3 Eva)", "sent")]
@@ -251,10 +251,48 @@ def test_the_emails_button_opens_today_in_the_app_or_on_the_page(mailed):
     web = TestClient(create_app(s, db), base_url=s.common.public_url, follow_redirects=False)
     assert web.get(path).headers["location"] == "/today"
     safari = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2)"}
-    assert web.get(path, headers=safari).headers["location"] == "/today"  # no phone app has called
-    for version, to in (("0.4.0", "/today"), ("0.5.0", "sakuga://open?path=today")):
+    for version in ("0.4.0", "0.5.0"):
         web.get("/api/v1/status", headers={"User-Agent": f"Sakuga/{version} (14; iOS 27.2)"})
-        assert web.get(path, headers=safari).headers["location"] == to
+        assert web.get(path, headers=safari).headers["location"] == "/today?fk_open=today"
+
+
+def test_each_email_keeps_its_own_selection_on_the_web_and_phone(mailed):
+    s, db = mailed
+    assert sweep.digest(db, s) == "sent"
+    db.run(
+        "INSERT INTO cels (id, franchise, kind, title_en, first_seen, last_seen)"
+        " VALUES (9, 'eva', 'cel', 'Late', ?, ?)",
+        T,
+        T,
+    )
+    assert sweep.digest(db, s) == "sent"
+    assert sweep.digest(db, s) == "nothing new"
+    web = TestClient(create_app(s, db), base_url=s.common.public_url, follow_redirects=False)
+    for key, ids in [(3, []), (2, [9]), (1, [3, 2])]:
+        msg = FakeSMTP.sent[key - 1]
+        html = msg.get_body(("html",)).get_content()
+        path = re.search(r'href="[^"]*?(/open\?[^"]+)"', html)[1].replace("&amp;", "&")
+        target = f"/digest/{key}"
+        assert s.common.link(target) in msg.get_body(("plain",)).get_content()
+        assert web.get(path).headers["location"] == target
+        mobile = web.get(path, headers={"user-agent": "iPhone"}).headers["location"]
+        assert mobile == f"{target}?fk_open=digest%2F{key}"
+        page = web.get(mobile)
+        assert page.status_code == 200 and 'href="/today"' in page.text
+        assert f'href="sakuga://open?path=digest%2F{key}"' in page.text
+        assert [int(i) for i in re.findall(r'id="c(\d+)"', page.text)] == ids
+        assert "/vote" not in page.text
+        phone = web.get("/api/v1" + target).json()
+        assert [c["id"] for c in phone["cels"]] == ids
+        assert phone["title"] in page.text and phone["notice"] in page.text
+    assert not db.one("SELECT id FROM cels WHERE vote_rev != 0")
+    db.run("UPDATE cels SET rejected = 1 WHERE id = 3")
+    missing = web.get("/api/v1/digest/1").json()
+    assert [c["id"] for c in missing["cels"]] == [2]
+    assert "no longer in the catalogue" in missing["notice"]
+    assert missing["notice"] in web.get("/digest/1").text
+    assert web.get("/digest/999").status_code == web.get("/api/v1/digest/999").status_code == 404
+    assert "Open in Sakuga" in web.get("/digest/last").text
 
 
 def test_the_email_says_nothing_of_sweeps_or_searches(mailed):

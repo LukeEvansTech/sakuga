@@ -223,14 +223,20 @@ def test_a_failed_push_never_fails_the_alert(app, monkeypatch, how):
 
 def test_an_alert_is_marked_sent_on_the_channels_answer_not_the_phones(app, monkeypatch):
     s, db, client = app()
-    pushover(monkeypatch, "failed: down")
+    refused = "failed: a channel refused the message"
+    pushover(monkeypatch, refused)
     apple = apple_answers(monkeypatch)
     client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
-    assert sweep.instant(db, s) == ["cel 2: failed: down"]
+    assert sweep.instant(db, s) == ["cel 2: failed"]
     assert db.one("SELECT instant_sent FROM cels WHERE id = 2")["instant_sent"] is None
-    assert sweep.digest(db, s) == "failed: down"
+    assert sweep.digest(db, s) == refused
     assert sweep.pending(db)
     assert len(apple.requests) == 2  # the phone took both, and neither is marked
+    retried = pushover(monkeypatch)
+    assert sweep.instant(db, s) == ["cel 2: sent"]
+    assert len(retried) == 1 and len(apple.requests) == 2
+    assert not sweep.instant(db, s)
+    assert db.one("SELECT instant_sent FROM cels WHERE id = 2")["instant_sent"]
 
 
 def test_an_alert_sent_once_is_in_the_history_once(app, monkeypatch):

@@ -80,6 +80,12 @@ CREATE TABLE IF NOT EXISTS same (
     same INTEGER NOT NULL,
     PRIMARY KEY (a, b)
 );
+-- The email can carry a different selection from the pushed digest, including none.
+CREATE TABLE IF NOT EXISTS mail_editions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created TEXT NOT NULL DEFAULT (datetime('now')),
+    selection TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS digests (
     id INTEGER PRIMARY KEY,
     created TEXT NOT NULL,

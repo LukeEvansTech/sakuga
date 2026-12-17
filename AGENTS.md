@@ -20,7 +20,9 @@ how to run it; this file holds what the code does not say.
 - **A cel is announced once.** New means new to the catalogue (`cels.first_seen`), never a new
   listing ID. Never alert per listing.
 - **Mark an alert sent only after the send succeeded.** `instant_sent`, `digest_id` and `mailed` are
-  written after the send (`notify.send`, `mail.send`) returns `sent`, and only on the cels it carried.
+  written after delivery succeeds, and only on the cels it carried. Instant alerts use one
+  `delivery.deliver` event per discovery. The ordered `mail_editions` row is saved before sending
+  so the link survives a restart. It records only the selection and never confirms delivery.
 - **A failed search is not an empty one.** `retire()` skips every listing of a site whose search failed
   this sweep, or live cels go dark.
 - **Every source is searched in every sweep, twice a day** (owner's decision, 2026-12-16): do not add sweeps. A listing
