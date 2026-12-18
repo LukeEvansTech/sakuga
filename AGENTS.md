@@ -10,7 +10,9 @@ how to run it; this file holds what the code does not say.
 - Deployed on the talos-cluster (`kubernetes/apps/custom/sakuga`), which alerts on
   `sakuga_last_success_timestamp_seconds` from `GET /metrics`. The cluster runs the image of the
   latest `v*` tag: a merge to `main` deploys nothing until `deploy/release.sh <version> --yes` tags it and its pin PR merges. Live state: `/runs` shows each sweep
-  and the last email's result; the pod's database is `/data/sakuga.db` (`kv(key, value)`).
+  and the last email's result; the pod's database is `/data/sakuga.db` (`kv(key, value)`). To check
+  a sweep or an email, run `deploy/live.py` in the pod (its docstring says how): read-only, it prints
+  the last sweeps, failed searches, new cels and emails.
 - Linting: `.lefthook.toml` runs black, isort, flake8, pylint, ruff and mypy on commit with the
   configs in `.github/linters/` (super-linter runs the same); `lefthook install` once per clone.
   Before pushing: `python -m pytest -q`.
