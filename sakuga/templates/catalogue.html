@@ -17,7 +17,8 @@
   {{ fkp.buttons("/catalogue" if f != defaults else "") }}
 </form>
 {% if cels %}
-{{ grid(cels, 'Cels', back=request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) }}
+{{ grid(cels, 'Cels', back=request.url.path ~ ('?' ~ request.url.query if request.url.query else ''),
+        live=not notices and f.show not in ('good', 'bad')) }}
 {% elif f.show != 'all' %}
 <div class="panel">{{ fkp.empty("No cels match", "", "Include every cel, for sale or not", "/catalogue?" ~ (dict(f, show='all') | urlencode)) }}</div>
 {% else %}
