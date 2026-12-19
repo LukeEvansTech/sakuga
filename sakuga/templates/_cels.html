@@ -4,11 +4,12 @@
 {%- endmacro %}
 
 {# new: every cel is new to the catalogue; new_if_for_sale: the cels are a digest, new unless gone #}
-{# back: the list's own address, where a vote returns to #}
-{% macro grid(cels, label, new=false, new_if_for_sale=false, back="", read_only=false) -%}
-<ul class="grid grid-big" aria-label="{{ label }}">
+{# back: the list's own address for a normal form post. A list with a conflict notice or
+   a rating filter needs a fresh page after any vote. #}
+{% macro grid(cels, label, new=false, new_if_for_sale=false, back="", read_only=false, live=false) -%}
+<ul class="grid grid-big" aria-label="{{ label }}"{% if live and not read_only %} data-live{% endif %}>
   {% for c in cels %}
-  <li class="cell{{ ' is-closed' if not c.available }}" id="c{{ c.id }}">
+  <li class="cell{{ ' item' if not read_only }}{{ ' is-closed' if not c.available }}" id="c{{ c.id }}">
     {% call fkp.picture_tile("/img/" ~ c.image if c.image else "", c.title, "/cel/" ~ c.id, "cel-" ~ c.id,
                              full="/img/" ~ full(c.image) if c.image else "", shape="wide", missing=no_photo) %}
       <span class="cell-head"><span class="num nowrap">{{ c.code }}</span><span>{{ c.sources | join(', ') or '–' }}</span></span>
@@ -19,7 +20,10 @@
       {% set d = tile_days(c, new or new_if_for_sale) %}
       <span>{% if d %}<span class="muted num">{{ d }}</span>{% else %}{{ fkp.badge(st.word, st.tone) }}{% endif %}</span>
     {% endcall %}
-    {% if not read_only %}{{ fkp.rating("/cel/" ~ c.id ~ "/vote", c.vote or "", thumbs=false, fields={"return": back, "seen": c.vote_rev}) }}{% endif %}
+    {% if not read_only %}
+    {{ fkp.rating("/cel/" ~ c.id ~ "/vote", c.vote or "", thumbs=false, fields={"return": back, "seen": c.vote_rev}) }}
+    <span class="visually-hidden" role="status" data-said></span>
+    {% endif %}
   </li>
   {% endfor %}
 </ul>

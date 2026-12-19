@@ -10,6 +10,13 @@ from sakuga.web import create_app
 from test_mail import mailed  # noqa: F401  pylint: disable=unused-import
 
 PRESS = {"sec-fetch-mode": "navigate", "sec-fetch-dest": "document"}
+LIVE = {
+    "accept": "application/json",
+    "origin": "http://testserver",
+    "sec-fetch-site": "same-origin",
+    "sec-fetch-mode": "cors",
+    "sec-fetch-dest": "empty",
+}
 
 
 def vote(db, cel_id):
@@ -28,6 +35,86 @@ def test_put_sets_once_and_refuses_a_stale_write(env):
     assert votes.put(db, 99, "good") is None
     with pytest.raises(ValueError):
         votes.put(db, 2, "maybe")
+
+
+@pytest.mark.parametrize(
+    "back", ["/today", "/catalogue?franchise=eva&sort=match", "/catalogue?show=all"]
+)
+def test_good_toggles_in_place_with_the_exact_next_version(env, back):
+    s, db = env
+    client = TestClient(create_app(s, db), follow_redirects=False)
+    start = 2**55  # a clock-based version can exceed JavaScript's safe integer range
+    db.run("UPDATE cels SET vote_rev = ? WHERE id = 2", start)
+    page = client.get(back).text
+    assert "data-live" in page and 'class="cell item" id="c2"' in page
+    tile = page.split('id="c2"', 1)[1].split("</li>", 1)[0]
+    assert "data-said" in tile and f'name="seen" value="{start}"' in tile
+    form = {"rating": "good", "seen": str(start), "return": back}
+    for n, rating in enumerate(("good", ""), 1):
+        response = client.post("/cel/2/vote", data=form, headers=LIVE)
+        assert response.status_code == 200
+        answer = response.json()
+        assert answer["rating"] == rating and answer["version"] == str(start + n)
+        assert answer["said"] and vote(db, 2) == (rating or None, start + n)
+        form["seen"] = answer["version"]
+
+
+@pytest.mark.parametrize("back", ["/today", "/catalogue", "/catalogue?show=gone"])
+def test_bad_that_removes_a_card_is_written_only_by_the_fallback_form(env, back):
+    s, db = env
+    client = TestClient(create_app(s, db))
+    if "gone" in back:
+        db.run("UPDATE cels SET available = 0 WHERE id = 2")
+    assert 'id="c2"' in client.get(back).text
+    form = {"rating": "bad", "seen": "0", "return": back}
+    assert client.post("/cel/2/vote", data=form, headers=LIVE).status_code == 406
+    assert vote(db, 2) == (None, 0)
+    assert 'id="c2"' not in client.post("/cel/2/vote", data=form).text
+    assert vote(db, 2) == ("bad", 1)
+    assert "data-live" not in client.get("/catalogue?show=bad").text
+
+
+def test_clearing_good_on_the_rated_good_list_needs_a_fresh_list(env):
+    s, db = env
+    client = TestClient(create_app(s, db))
+    votes.put(db, 2, "good")
+    back = "/catalogue?show=good"
+    page = client.get(back).text
+    assert 'id="c2"' in page and "data-live" not in page
+    form = {"rating": "good", "seen": "1", "return": back}
+    assert client.post("/cel/2/vote", data=form, headers=LIVE).status_code == 406
+    assert vote(db, 2) == ("good", 1)
+    assert 'id="c2"' not in client.post("/cel/2/vote", data=form).text
+    assert vote(db, 2) == (None, 2)
+
+
+@pytest.mark.parametrize("back", ["", "/cel/2", "//elsewhere"])
+def test_live_vote_outside_a_grid_declines_before_writing(env, back):
+    s, db = env
+    client = TestClient(create_app(s, db), follow_redirects=False)
+    form = {"rating": "good", "seen": "0", "return": back}
+    assert client.post("/cel/2/vote", data=form, headers=LIVE).status_code == 406
+    assert vote(db, 2) == (None, 0)
+
+
+def test_missing_cel_does_not_return_a_live_rating(env):
+    s, db = env
+    client = TestClient(create_app(s, db))
+    form = {"rating": "good", "seen": "0", "return": "/catalogue"}
+    response = client.post("/cel/99/vote", data=form, headers=LIVE)
+    assert response.status_code == 404 and "rating" not in response.json()
+
+
+@pytest.mark.parametrize("back", ["/today", "/catalogue?show=all"])
+def test_live_vote_conflict_keeps_the_newer_rating_and_shows_the_notice(env, back):
+    s, db = env
+    client = TestClient(create_app(s, db))
+    votes.put(db, 2, "bad")
+    form = {"rating": "good", "seen": "0", "return": back}
+    assert client.post("/cel/2/vote", data=form, headers=LIVE).status_code == 409
+    page = client.post("/cel/2/vote", data=form).text
+    assert "now shows Bad" in page and "data-live" not in page
+    assert vote(db, 2) == ("bad", 1)
 
 
 @pytest.mark.parametrize("back", ["/today", "/catalogue?show=good&sort=price", "", "//elsewhere"])
