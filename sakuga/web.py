@@ -362,6 +362,16 @@ def cel_detail(db: DB, cel_id: int) -> dict | None:
     return {"c": c, "history": history, "photos": photos}
 
 
+def stays_on_list(path: str, filters: dict, rating: str) -> bool:
+    """Can the page update just the buttons? On a rating filter even a repeat clears the vote."""
+    if path == "/today":
+        return rating == "good"
+    if path != "/catalogue":
+        return False
+    show = filters.get("show", DEFAULTS["show"])
+    return show == "all" or (show in ("available", "gone") and rating == "good")
+
+
 def rating_notices(db: DB, conflict: int, shown: list[dict]) -> list[tuple[str, str]]:
     """Prefer the rating displayed on the page. A newer Bad vote may have hidden the cel."""
     if not 0 < conflict <= 10**12:
@@ -505,11 +515,9 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         filters = (
             {k: v for k, v in parse_qsl(query) if k in DEFAULTS} if path == "/catalogue" else {}
         )
-        live = listed and request.headers.get("accept") == "application/json"
-        show = filters.get("show", DEFAULTS["show"])
-        if live and (show in votes.WORDS or (show in ("available", "gone") and rating == "bad")):
-            # The cel will leave this list. FieldKit resubmits as a normal form to redraw
-            # the grid and counts, so decline the in-place request before writing anything.
+        live = request.headers.get("accept") == "application/json"
+        if live and not stays_on_list(path, filters, rating):
+            # FieldKit resubmits as a normal form to redraw the page. Decline before writing.
             return Response(status_code=406)
         try:
             result = await run_in_threadpool(votes.put, db, cel_id, rating, seen)

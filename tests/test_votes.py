@@ -10,7 +10,13 @@ from sakuga.web import create_app
 from test_mail import mailed  # noqa: F401  pylint: disable=unused-import
 
 PRESS = {"sec-fetch-mode": "navigate", "sec-fetch-dest": "document"}
-LIVE = {"accept": "application/json"}
+LIVE = {
+    "accept": "application/json",
+    "origin": "http://testserver",
+    "sec-fetch-site": "same-origin",
+    "sec-fetch-mode": "cors",
+    "sec-fetch-dest": "empty",
+}
 
 
 def vote(db, cel_id):
@@ -68,11 +74,43 @@ def test_bad_that_removes_a_card_is_written_only_by_the_fallback_form(env, back)
     assert "data-live" not in client.get("/catalogue?show=bad").text
 
 
-def test_live_vote_conflict_keeps_the_newer_rating_and_shows_the_notice(env):
+def test_clearing_good_on_the_rated_good_list_needs_a_fresh_list(env):
+    s, db = env
+    client = TestClient(create_app(s, db))
+    votes.put(db, 2, "good")
+    back = "/catalogue?show=good"
+    page = client.get(back).text
+    assert 'id="c2"' in page and "data-live" not in page
+    form = {"rating": "good", "seen": "1", "return": back}
+    assert client.post("/cel/2/vote", data=form, headers=LIVE).status_code == 406
+    assert vote(db, 2) == ("good", 1)
+    assert 'id="c2"' not in client.post("/cel/2/vote", data=form).text
+    assert vote(db, 2) == (None, 2)
+
+
+@pytest.mark.parametrize("back", ["", "/cel/2", "//elsewhere"])
+def test_live_vote_outside_a_grid_declines_before_writing(env, back):
+    s, db = env
+    client = TestClient(create_app(s, db), follow_redirects=False)
+    form = {"rating": "good", "seen": "0", "return": back}
+    assert client.post("/cel/2/vote", data=form, headers=LIVE).status_code == 406
+    assert vote(db, 2) == (None, 0)
+
+
+def test_missing_cel_does_not_return_a_live_rating(env):
+    s, db = env
+    client = TestClient(create_app(s, db))
+    form = {"rating": "good", "seen": "0", "return": "/catalogue"}
+    response = client.post("/cel/99/vote", data=form, headers=LIVE)
+    assert response.status_code == 404 and "rating" not in response.json()
+
+
+@pytest.mark.parametrize("back", ["/today", "/catalogue?show=all"])
+def test_live_vote_conflict_keeps_the_newer_rating_and_shows_the_notice(env, back):
     s, db = env
     client = TestClient(create_app(s, db))
     votes.put(db, 2, "bad")
-    form = {"rating": "good", "seen": "0", "return": "/catalogue?show=all"}
+    form = {"rating": "good", "seen": "0", "return": back}
     assert client.post("/cel/2/vote", data=form, headers=LIVE).status_code == 409
     page = client.post("/cel/2/vote", data=form).text
     assert "now shows Bad" in page and "data-live" not in page
