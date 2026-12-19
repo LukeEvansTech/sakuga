@@ -112,6 +112,33 @@ def test_two_files_and_the_hash_unchanged(tmp_path):
     assert not (tmp_path / images.large_name(small)).exists()
 
 
+def test_grid_photos_open_apart_from_cel_links_and_votes(env):
+    s, db = env
+    big, plain = "a" * 24 + ".jpg", "b" * 24 + ".jpg"
+    (s.img_dir / images.large_name(big)).write_bytes(jpeg(960, 1280))
+    db.run("UPDATE cels SET image = ? WHERE id = 2", big)
+    db.run("UPDATE cels SET image = ? WHERE id = 3", plain)
+    selection = [[c["id"], c["instance"]] for c in db.all("SELECT id, instance FROM cels")]
+    db.run(
+        "INSERT INTO mail_editions (id, created, selection) VALUES (1, datetime('now'), ?)",
+        json.dumps(selection),
+    )
+    client = TestClient(create_app(s, db))
+    for path in ("/today", "/catalogue", "/digest/1"):
+        page = client.get(path).text
+        for cel_id, name, full in ((2, big, images.large_name(big)), (3, plain, plain)):
+            tile = page.split(f'id="c{cel_id}"', 1)[1].split("</li>", 1)[0]
+            photo, link = tile.split(f'<a class="cell-link" href="/cel/{cel_id}">')
+            assert f'popovertarget="fk-zoom-cel-{cel_id}"' in photo
+            assert page.count(f'id="fk-zoom-cel-{cel_id}" popover') == 1
+            assert f'src="/img/{name}"' in photo and f'src="/img/{full}"' in photo
+            text, actions = link.split("</a>")
+            assert f"Rei Ayanami {cel_id}" in text and "<button" not in text
+            assert (f'action="/cel/{cel_id}/vote"' in actions) == (path != "/digest/1")
+    missing = client.get("/catalogue").text.split('id="c1"', 1)[1].split("</li>", 1)[0]
+    assert "No photo" in missing and 'href="/cel/1"' in missing and "popovertarget" not in missing
+
+
 def test_the_cel_page_opens_the_larger_copy(env):
     s, db = env
     big, plain = "a" * 24 + ".jpg", "b" * 24 + ".jpg"
