@@ -82,7 +82,4 @@ Not needed for wording, prompts, sources, version pins, or a fix inside logic on
   app's own `llm.py`.
 - **Commands beyond the three:** `digest [--no-notify]` and `pictures [--max N] [--dry-run]`.
 - **`POST /api/v1/sweep`** is the phone's "Sweep now"; it calls the same start as the page's Run now.
-- **The cel tile and the cel page's photos are hand-written grids** (`_cels.html`, `cel.html`).
-  `picture_grid` draws a picture and one caption; a tile here carries its code, site, title, show,
-  price and state, and a photo opens its large copy. They move when the macro can carry those.
 - **The crash alert carries the exception's type only.** Its message can quote a source's address.

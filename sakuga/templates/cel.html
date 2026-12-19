@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_cels.html" import photo, price %}
+{% from "_cels.html" import price %}
 {% import "fieldkit_page.html" as fkp %}
 {% block title %}{{ c.title }}{% endblock %}
 {% block main %}
@@ -14,7 +14,7 @@
   {% if photos %}
   <div class="pad"><ul class="grid grid-big">
     {% for p in photos %}
-    <li class="cell">{{ photo(p, "Photo " ~ loop.index ~ " of " ~ c.title, loop.index) }}</li>
+    <li class="cell">{{ fkp.picture_frame("/img/" ~ p, "Photo " ~ loop.index ~ " of " ~ c.title, loop.index, full="/img/" ~ full(p), shape="wide") }}</li>
     {% endfor %}
   </ul></div>
   {% else %}{{ fkp.empty(text=no_photos) }}{% endif %}
