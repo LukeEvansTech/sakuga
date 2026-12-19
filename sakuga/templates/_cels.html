@@ -3,15 +3,23 @@
 {% if c.best.yen %}<span class="num">{{ c.best.yen | yen }}</span> <small class="muted num">{{ c.best.yen | in_gbp(c.best.gbp) }}</small>{% else %}<span class="num">{{ c.best.gbp | gbp or no_price }}</span>{% endif %}
 {%- endmacro %}
 
+{% macro photo(name, alt, id) -%}
+<div class="ph wide">{{ fkp.picture("/img/" ~ name, alt, full="/img/" ~ full(name), id=id, cls="") }}</div>
+{%- endmacro %}
+
 {# new: every cel is new to the catalogue; new_if_for_sale: the cels are a digest, new unless gone #}
 {# back: the list's own address, where a vote returns to #}
 {% macro grid(cels, label, new=false, new_if_for_sale=false, back="", read_only=false) -%}
 <ul class="grid grid-big" aria-label="{{ label }}">
   {% for c in cels %}
   <li class="cell{{ ' is-closed' if not c.available }}" id="c{{ c.id }}">
+    {% if c.image %}
+    {{ photo(c.image, c.title, "cel-" ~ c.id) }}
+    {% else %}
+    <div class="ph wide"><span class="no-ph">{{ no_photo }}</span></div>
+    {% endif %}
     <a class="cell-link" href="/cel/{{ c.id }}">
       <span class="cell-head"><span class="num nowrap">{{ c.code }}</span><span>{{ c.sources | join(', ') or '–' }}</span></span>
-      <span class="ph wide">{% if c.image %}<img src="/img/{{ c.image }}" alt="" loading="lazy" decoding="async">{% else %}<span class="no-ph">{{ no_photo }}</span>{% endif %}</span>
       <span class="t">{{ c.title }}</span>
       <span class="muted">{{ c.label }}{% if c.tile_kind %} · {{ c.tile_kind }}{% endif %}{% if c.gainax_word %} · {{ c.gainax_word }}{% endif %}</span>
       <span>{{ price(c) }}</span>
