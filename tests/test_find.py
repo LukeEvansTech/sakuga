@@ -86,3 +86,12 @@ def test_today_is_searched_on_the_page(app):
     assert "セル画" in today.split('data-q="')[1].split('"')[0]
     db.run("UPDATE cels SET vote = 'bad'")
     assert "data-find" not in client.get("/today").text
+
+
+def test_a_cel_no_longer_for_sale_is_found_by_the_site_it_was_on(app):
+    client, db = app
+    site = db.one("SELECT source FROM listings WHERE cel_id = 1 AND ok = 1")["source"]
+    db.run("UPDATE listings SET active = 0 WHERE cel_id = 1")
+    db.run("UPDATE cels SET available = 0 WHERE id = 1")
+    page = client.get("/catalogue", params={"show": "gone", "q": f"elan {site}"}).text
+    assert shown(page) == [1]

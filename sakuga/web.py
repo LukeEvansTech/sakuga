@@ -193,7 +193,9 @@ def cel_view(db: DB, row) -> dict:
 def cel_words(c: dict) -> str:
     """What a cel is searched by: what its card says but the price, and the note on it."""
     keys = ("code", "title_en", "title_jp", "label", "tile_kind", "gainax_word", "notes")
-    return " ".join([*(c[k] or "" for k in keys), *c["sources"]])
+    # one no longer for sale names no site on its card, but the site filter still finds it there
+    sites = c["sources"] or {x["source"] for x in c["listings"]}
+    return " ".join([*(c[k] or "" for k in keys), *sites])
 
 
 def catalogue_where(f: dict) -> tuple[str, list]:
