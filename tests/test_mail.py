@@ -166,6 +166,7 @@ def test_new_cel_after_an_email(mailed):  # pylint: disable=redefined-outer-name
     web = TestClient(create_app(s, db), base_url=s.common.public_url)
     assert [c["id"] for c in web.get("/api/v1/digest/1").json()["cels"]] == [2]
     page = web.get("/digest/1").text
+    assert 'data-find="cels"' in page and 'id="cels"' in page  # its search box names its list
     assert "Rei Ayanami 2" in page and "Asuka" not in page
 
 

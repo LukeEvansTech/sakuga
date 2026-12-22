@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Annotated, Any, Callable
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qsl, urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi import Path as InPath
@@ -191,11 +191,15 @@ def cel_view(db: DB, row) -> dict:
 
 
 def cel_words(c: dict) -> str:
-    """What a cel is searched by: what its card says but the price, and the note on it."""
+    """What a cel is searched by: what its card says but the price, its franchise and kind in full,
+    and the note on it. The phone is sent the same words."""
     keys = ("code", "title_en", "title_jp", "label", "tile_kind", "gainax_word", "notes")
     # one no longer for sale names no site on its card, but the site filter still finds it there
     sites = c["sources"] or {x["source"] for x in c["listings"]}
-    return " ".join([*(c[k] or "" for k in keys), *sites])
+    full = [FRANCHISES.get(c["franchise"], {}).get("name", "")]
+    if c["tile_kind"]:
+        full.append(KINDS.get(c["kind"], ""))
+    return " ".join([*(c[k] or "" for k in keys), *full, *sorted(sites)])
 
 
 def catalogue_where(f: dict) -> tuple[str, list]:
@@ -529,11 +533,13 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         listed = path in ("/today", "/catalogue")
         if not listed:
             path = f"/cel/{cel_id}"
-        filters = (
-            {k: v for k, v in parse_qsl(query) if k in (*DEFAULTS, "q")}
-            if path == "/catalogue"
-            else {}
-        )
+        filters = {}
+        if path == "/catalogue":
+            filters = {k: v for k, v in parse_qsl(query) if k in (*DEFAULTS, "q")}
+        elif path == "/today":
+            # its search never leaves the page, so only the address the press came from has the words
+            came = urlsplit(request.headers.get("referer", "")).query
+            filters = {k: v for k, v in parse_qsl(came) if k == "q"}
         live = request.headers.get("accept") == "application/json"
         if live and not stays_on_list(path, filters, rating):
             # FieldKit resubmits as a normal form to redraw the page. Decline before writing.
@@ -723,6 +729,7 @@ def mount_phone(  # pylint: disable=too-many-locals
             "tile_kind": c["tile_kind"],
             "gainax_word": c["gainax_word"],
             "sources": c["sources"],
+            "search_words": cel_words(c),
             "first_seen_at": api.iso(c["first_seen"]),
             "last_seen_at": api.iso(c["last_seen"]),
             "picture": picture(c["image"]),

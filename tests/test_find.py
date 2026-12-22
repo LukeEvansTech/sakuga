@@ -30,6 +30,8 @@ def shown(page):
         ("綾波 genga", [3]),
         ("rei 2", [2]),
         ("elan genga", []),
+        ("evangelion", [1, 2, 3]),
+        ("limited edition", []),
         ("120", []),  # a price is not searched
     ],
 )
@@ -95,3 +97,18 @@ def test_a_cel_no_longer_for_sale_is_found_by_the_site_it_was_on(app):
     db.run("UPDATE cels SET available = 0 WHERE id = 1")
     page = client.get("/catalogue", params={"show": "gone", "q": f"elan {site}"}).text
     assert shown(page) == [1]
+
+
+def test_a_bad_rating_on_today_keeps_what_was_typed_there(app):
+    client, db = app
+    came = {"referer": "http://testserver/today?q=rei+2&conflict=9"}
+
+    def press(seen, **headers):
+        data = {"rating": "bad", "seen": seen, "return": "/today"}
+        r = client.post("/cel/2/vote", data=data, headers=headers, follow_redirects=False)
+        return r.headers["location"]
+
+    seen = db.one("SELECT vote_rev FROM cels WHERE id = 2")["vote_rev"]
+    assert press(seen, **came) == "/today?q=rei+2#c2"
+    assert press(-1) == "/today?conflict=2"
+    assert press(-1, **came) == "/today?q=rei+2&conflict=2"
