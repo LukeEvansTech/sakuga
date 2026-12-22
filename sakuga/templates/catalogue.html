@@ -7,13 +7,13 @@
 {% for k, fr in franchises.items() %}
 {% set ns.franchises = ns.franchises + [(k, (fr.label | truncate(28, true)) ~ (' (%d)' % counts[k] if counts.get(k) else ''))] %}
 {% endfor %}
-<form class="panel filters" method="get" action="/catalogue" aria-label="Filter cels" data-live="results">
+<form class="panel filters" method="get" action="/catalogue" aria-label="Filter cels"{% if not notices %} data-live="results"{% endif %}>
   {{ fkp.select("franchise", "Franchise", ns.franchises, f.franchise, all_label) }}
   {{ fkp.select("source", "Site", sources, f.source, all_label) }}
   {{ fkp.select("kind", "Kind", kinds.items(), f.kind, all_label) }}
   {{ fkp.select("show", "Show", shows.items(), f.show) }}
   {{ fkp.select("sort", "Sort", sorts.items(), f.sort) }}
-  {{ fkp.text("q", "Search", q, type="search", grow=true, placeholder="Title, franchise, site or note") }}
+  {{ fkp.text("q", "Search", q, type="search", grow=true, maxlength=100, placeholder="Title, franchise, site or note") }}
   {{ fkp.buttons("/catalogue" if q or f != defaults else "") }}
 </form>
 <div class="stack" id="results">

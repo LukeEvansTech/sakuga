@@ -115,6 +115,9 @@ def test_live_vote_conflict_keeps_the_newer_rating_and_shows_the_notice(env, bac
     assert client.post("/cel/2/vote", data=form, headers=LIVE).status_code == 409
     page = client.post("/cel/2/vote", data=form).text
     assert "now shows Bad" in page and LIVE_GRID not in page
+    # a live search would leave the notice up, so a search reads the whole page
+    assert 'data-live="results"' not in page
+    assert 'data-live="results"' in client.get("/catalogue").text
     assert vote(db, 2) == ("bad", 1)
 
 
