@@ -14,6 +14,7 @@ def app(env):
     s, db = env
     db.run("UPDATE cels SET title_en = 'Élan in the rain', notes = 'Trimmed edges' WHERE id = 1")
     db.run("UPDATE cels SET kind = 'genga' WHERE id = 3")
+    db.run("UPDATE cels SET kind = 'limited' WHERE id = 2")
     return TestClient(create_app(s, db)), db
 
 
@@ -31,7 +32,7 @@ def shown(page):
         ("rei 2", [2]),
         ("elan genga", []),
         ("evangelion", [1, 2, 3]),
-        ("limited edition", []),
+        ("limited edition", [2]),
         ("120", []),  # a price is not searched
     ],
 )

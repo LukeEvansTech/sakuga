@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Annotated, Any, Callable
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi import Path as InPath
@@ -538,7 +538,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             filters = {k: v for k, v in parse_qsl(query) if k in (*DEFAULTS, "q")}
         elif path == "/today":
             # its search never leaves the page, so only the address the press came from has the words
-            came = urlsplit(request.headers.get("referer", "")).query
+            came = request.headers.get("referer", "").partition("?")[2]
             filters = {k: v for k, v in parse_qsl(came) if k == "q"}
         live = request.headers.get("accept") == "application/json"
         if live and not stays_on_list(path, filters, rating):
