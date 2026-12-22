@@ -74,7 +74,7 @@ Docker: `docker build -t sakuga .` then
 
 ## Pages
 
-`/today` (new since the last digest, and the last digest), `/catalogue` (filters and sorts),
+`/today` (new since the last digest, and the last digest), `/catalogue` (search, filters and sorts),
 `/cel/<id>` (photos, every sighting, price history), `/runs` (each sweep and its sources),
 `/digest/last` (the last daily email, with linked photos),
 `/digest/<id>` (the selection in a particular email, with current prices and availability),
@@ -87,6 +87,6 @@ warning is logged at start. A write (`POST`) that a browser says came from anoth
 with 403; one with no browser headers (the phone app, a script) is accepted.
 
 The same views as JSON for a phone app, under `/api/v1`: `status`, `runs?page=`, `today`, `digest/<id>`,
-`filters`, `cels?franchise=&source=&kind=&show=&sort=&page=`, `cels/<id>`, `PUT cels/<id>/vote` (`{"rating": "good" | "bad" | null, "seen": <vote_version>}`;
+`filters`, `cels?q=&franchise=&source=&kind=&show=&sort=&page=`, `cels/<id>`, `PUT cels/<id>/vote` (`{"rating": "good" | "bad" | null, "seen": <vote_version>}`;
 409 with `current` when the vote changed since it was read) and `POST sweep`.
 `tests/fixtures/phone/` holds an exact answer for each.

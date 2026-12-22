@@ -25,6 +25,7 @@ from fieldkit import api, design, editions, guard
 from fieldkit import images as fkimages
 from fieldkit import mail as fkmail
 from fieldkit import metrics, pages, runs, scheduler
+from fieldkit.find import matches
 from pydantic import BaseModel
 
 from . import mail, sweep, votes
@@ -189,6 +190,18 @@ def cel_view(db: DB, row) -> dict:
     return c
 
 
+def cel_words(c: dict) -> str:
+    """What a cel is searched by: what its card says but the price, its franchise and kind in full,
+    and the note on it. The phone is sent the same words."""
+    keys = ("code", "title_en", "title_jp", "label", "tile_kind", "gainax_word", "notes")
+    # one no longer for sale names no site on its card, but the site filter still finds it there
+    sites = c["sources"] or {x["source"] for x in c["listings"]}
+    full = [FRANCHISES.get(c["franchise"], {}).get("name", "")]
+    if c["tile_kind"]:
+        full.append(KINDS.get(c["kind"], ""))
+    return " ".join([*(c[k] or "" for k in keys), *full, *sorted(sites)])
+
+
 def catalogue_where(f: dict) -> tuple[str, list]:
     """The catalogue's filter as SQL. Values outside the known sets are ignored here; the phone's
     route refuses them before this."""
@@ -242,6 +255,12 @@ def catalogue_rows(db: DB, f: dict, limit: int = -1, offset: int = 0) -> list:
         limit,
         offset,
     )  # nosec B608
+
+
+def catalogue_cels(db: DB, f: dict, q: str = "") -> list[dict]:
+    """The catalogue's cards for filter ``f`` whose words hold every word of ``q``."""
+    cels = (cel_view(db, r) for r in catalogue_rows(db, f))
+    return [c for c in cels if matches(q, cel_words(c))]
 
 
 def catalogue_count(db: DB, f: dict) -> int:
@@ -418,7 +437,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             rate.update(v=yen_per_gbp(db), at=time.monotonic())
         return gbp(yen_v / (rate["v"] or FALLBACK_RATE))
 
-    tpl.env.filters.update(yen=yen, gbp=gbp, in_gbp=in_gbp)
+    tpl.env.filters.update(yen=yen, gbp=gbp, in_gbp=in_gbp, cel_words=cel_words)
     pages.register(tpl.env, "sakuga", TABS, home="/today", tz=s.common.timezone)
     # the first phone app that opens the link; until one calls, the page opens
     fkmail.open_page(app, tpl, db=db, since="0.5.0")  # the email's "Open in Sakuga"
@@ -474,10 +493,11 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         kind: str = "",
         sort: str = "newest",
         show: str = "available",
+        q: str = "",
         conflict: int = 0,
     ):
         f = {"franchise": franchise, "source": source, "kind": kind, "sort": sort, "show": show}
-        cels = [cel_view(db, r) for r in catalogue_rows(db, f)]
+        cels = catalogue_cels(db, f, q)
         return page(
             request,
             "catalogue.html",
@@ -486,6 +506,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             notices=rating_notices(db, conflict, cels),
             counts=franchise_counts(db),
             f=f,
+            q=q.strip(),
             sources=SOURCES,
             kinds=KINDS,
             sorts=SORTS,
@@ -512,9 +533,13 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         listed = path in ("/today", "/catalogue")
         if not listed:
             path = f"/cel/{cel_id}"
-        filters = (
-            {k: v for k, v in parse_qsl(query) if k in DEFAULTS} if path == "/catalogue" else {}
-        )
+        filters = {}
+        if path == "/catalogue":
+            filters = {k: v for k, v in parse_qsl(query) if k in (*DEFAULTS, "q")}
+        elif path == "/today":
+            # its search never leaves the page, so only the address the press came from has the words
+            came = request.headers.get("referer", "").partition("?")[2]
+            filters = {k: v for k, v in parse_qsl(came) if k == "q"}
         live = request.headers.get("accept") == "application/json"
         if live and not stays_on_list(path, filters, rating):
             # FieldKit resubmits as a normal form to redraw the page. Decline before writing.
@@ -704,6 +729,7 @@ def mount_phone(  # pylint: disable=too-many-locals
             "tile_kind": c["tile_kind"],
             "gainax_word": c["gainax_word"],
             "sources": c["sources"],
+            "search_words": cel_words(c),
             "first_seen_at": api.iso(c["first_seen"]),
             "last_seen_at": api.iso(c["last_seen"]),
             "picture": picture(c["image"]),
@@ -762,12 +788,17 @@ def mount_phone(  # pylint: disable=too-many-locals
         return out
 
     @app.get("/api/v1/cels")
-    def cels(request: Request) -> dict[str, Any]:
+    def cels(request: Request, q: str = "") -> dict[str, Any]:
         f = read_filters(request)
         page = api.page_number(request)
-        rows = catalogue_rows(db, f, api.PER_PAGE, (page - 1) * api.PER_PAGE)
-        items = [card(cel_view(db, r)) for r in rows]
-        total = catalogue_count(db, f)
+        start = (page - 1) * api.PER_PAGE
+        if q.strip():
+            found = catalogue_cels(db, f, q)
+            shown, total = found[start : start + api.PER_PAGE], len(found)
+        else:
+            shown = [cel_view(db, r) for r in catalogue_rows(db, f, api.PER_PAGE, start)]
+            total = catalogue_count(db, f)
+        items = [card(c) for c in shown]
         # the count as the page's heading says it, so the phone words no number
         return api.paged(items, page, total) | {"summary": pages.count(total, "cel", sep=True)}
 
