@@ -9,14 +9,15 @@
 <div class="panel">{{ fkp.failed("the sites", last_run.error or "It read nothing.", "See Runs", "/runs") }}</div>
 {% endif %}
 
+{% if fresh or sent %}{{ fkp.finder("fresh sent", placeholder="Title, franchise, site or note") }}{% endif %}
 {% if fresh %}
-{{ grid(fresh, 'New cels', new=true, back='/today', live=not notices) }}
+{{ grid(fresh, 'New cels', id="fresh", new=true, back='/today', live=not notices) }}
 {% else %}
 <div class="panel">{{ fkp.empty("Nothing new", "Nothing new since " ~ ("the digest" if digest else "the first sweep") ~ ". Every cel seen so far is in the Catalogue.", "Open the Catalogue", "/catalogue") }}</div>
 {% endif %}
 
 {% if sent %}
 {{ fkp.page_head("In the digest of " ~ fkp.when(digest.created), sent | length) }}
-{{ grid(sent, 'In the last digest', new_if_for_sale=true, back='/today', live=not notices) }}
+{{ grid(sent, 'In the last digest', id="sent", new_if_for_sale=true, back='/today', live=not notices) }}
 {% endif %}
 {% endblock %}

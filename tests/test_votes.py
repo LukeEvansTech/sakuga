@@ -10,6 +10,7 @@ from sakuga.web import create_app
 from test_mail import mailed  # noqa: F401  pylint: disable=unused-import
 
 PRESS = {"sec-fetch-mode": "navigate", "sec-fetch-dest": "document"}
+LIVE_GRID = " data-live>"  # the grid's own mark; the filter form names what a search changes
 LIVE = {
     "accept": "application/json",
     "origin": "http://testserver",
@@ -46,7 +47,7 @@ def test_good_toggles_in_place_with_the_exact_next_version(env, back):
     start = 2**55  # a clock-based version can exceed JavaScript's safe integer range
     db.run("UPDATE cels SET vote_rev = ? WHERE id = 2", start)
     page = client.get(back).text
-    assert "data-live" in page and 'class="cell item" id="c2"' in page
+    assert LIVE_GRID in page and 'class="cell item" id="c2"' in page
     tile = page.split('id="c2"', 1)[1].split("</li>", 1)[0]
     assert "data-said" in tile and f'name="seen" value="{start}"' in tile
     form = {"rating": "good", "seen": str(start), "return": back}
@@ -71,7 +72,7 @@ def test_bad_that_removes_a_card_is_written_only_by_the_fallback_form(env, back)
     assert vote(db, 2) == (None, 0)
     assert 'id="c2"' not in client.post("/cel/2/vote", data=form).text
     assert vote(db, 2) == ("bad", 1)
-    assert "data-live" not in client.get("/catalogue?show=bad").text
+    assert LIVE_GRID not in client.get("/catalogue?show=bad").text
 
 
 def test_clearing_good_on_the_rated_good_list_needs_a_fresh_list(env):
@@ -80,7 +81,7 @@ def test_clearing_good_on_the_rated_good_list_needs_a_fresh_list(env):
     votes.put(db, 2, "good")
     back = "/catalogue?show=good"
     page = client.get(back).text
-    assert 'id="c2"' in page and "data-live" not in page
+    assert 'id="c2"' in page and LIVE_GRID not in page
     form = {"rating": "good", "seen": "1", "return": back}
     assert client.post("/cel/2/vote", data=form, headers=LIVE).status_code == 406
     assert vote(db, 2) == ("good", 1)
@@ -113,7 +114,7 @@ def test_live_vote_conflict_keeps_the_newer_rating_and_shows_the_notice(env, bac
     form = {"rating": "good", "seen": "0", "return": back}
     assert client.post("/cel/2/vote", data=form, headers=LIVE).status_code == 409
     page = client.post("/cel/2/vote", data=form).text
-    assert "now shows Bad" in page and "data-live" not in page
+    assert "now shows Bad" in page and LIVE_GRID not in page
     assert vote(db, 2) == ("bad", 1)
 
 

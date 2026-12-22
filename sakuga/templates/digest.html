@@ -6,5 +6,8 @@
 {{ fkp.page_head(title, level=1) }}
 <p><a href="/today">Open Today</a></p>
 {% if notice %}<p class="notice">{{ notice }}</p>{% endif %}
-{% if cels %}{{ grid(cels, title, read_only=true) }}{% endif %}
+{% if cels %}
+{{ fkp.finder("cels", placeholder="Title, franchise, site or note") }}
+{{ grid(cels, title, id="cels", read_only=true) }}
+{% endif %}
 {% endblock %}
