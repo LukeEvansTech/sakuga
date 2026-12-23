@@ -121,6 +121,29 @@ def test_llm_answers_are_type_checked(monkeypatch, tmp_path):
     assert m.classify("t", "", "", []) is None
 
 
+def test_every_llm_call_is_counted_once(monkeypatch):
+    from email.message import Message  # pylint: disable=import-outside-toplevel
+
+    from sakuga import llm  # pylint: disable=import-outside-toplevel
+
+    said: list = []
+    monkeypatch.setattr(llm, "record", lambda *a: said.append(a))
+    answers = [b'{"choices": [{"message": {"content": "{}"}}]}', b'{"choices": []}', b"not json"]
+
+    def urlopen(_req, timeout=0):
+        del timeout
+        r = io.BytesIO(answers.pop(0))
+        r.headers = Message()  # type: ignore[attr-defined]
+        r.headers["x-litellm-response-cost"] = "0.5"  # type: ignore[attr-defined]
+        return r
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", urlopen)
+    m = llm.LLM("http://llm.invalid", "k", "claude")
+    for _ in range(3):
+        m._ask([])  # pylint: disable=protected-access
+    assert said == [("claude", "ok", 0.5), ("claude", "empty", 0.5), ("claude", "failed")]
+
+
 def test_same_marks_only_the_shared_prefix_for_caching(monkeypatch, tmp_path):
     from sakuga.llm import LLM  # pylint: disable=import-outside-toplevel
 

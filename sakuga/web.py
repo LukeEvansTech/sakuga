@@ -868,4 +868,5 @@ def mount_phone(  # pylint: disable=too-many-locals
         next_run=(
             (lambda: scheduler.next_time(s.schedule, s.common.timezone)) if scheduled else None
         ),
+        common=s.common,  # a crash the phone app reports is told
     )
