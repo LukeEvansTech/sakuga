@@ -16,6 +16,8 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+from fieldkit.llm import record
+
 from .filters import FRANCHISES
 
 log = logging.getLogger(__name__)
@@ -165,16 +167,19 @@ class LLM:
                 out = json.loads(r.read())
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.warning("llm call failed: %s", type(e).__name__)
+            record(self.model, "failed")
             return None
         self.usage.calls += 1
         try:
-            self.usage.cost += float(cost or 0)
+            spent = float(cost or 0)
         except ValueError:
-            pass
+            spent = 0.0
+        self.usage.cost += spent
         try:
             text = out["choices"][0]["message"]["content"] or ""
         except (KeyError, IndexError, TypeError):
-            return None
+            text = ""
+        record(self.model, "ok" if text else "empty", spent)
         return _parse(text)
 
     def classify(self, title: str, extra: str, price: str, photos: list[Path]) -> dict | None:
