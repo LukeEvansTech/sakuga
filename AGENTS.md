@@ -4,7 +4,7 @@ Single-user catalogue of Japanese anime production cels for sale. `README.md` co
 how to run it; this file holds what the code does not say.
 
 - Pipeline: `sakuga/sweep.py` `run()` (sources → regular expression first pass → photo + pHash → LLM verdict →
-  group into a cel → retire what is gone → instant GAINAX alerts). `digest()` sends the daily Pushover alert and
+  group into a cel → second looks (`recheck.py`) → retire what is gone → instant GAINAX alerts). `alerts.digest()` sends the daily Pushover alert and
   the email (`mail.py`).
   Rules that decide anything are pure and tested: `filters.py` (regular expression), `catalog.py` (keep, group).
 - Deployed on the talos-cluster (`kubernetes/apps/custom/sakuga`), which alerts on

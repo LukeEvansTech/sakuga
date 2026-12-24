@@ -15,7 +15,7 @@ import sys
 
 from fieldkit import logs, push
 
-from . import config, images, sweep
+from . import alerts, config, images, sweep
 from .db import DB
 
 
@@ -49,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
         row = db.one("SELECT status FROM runs WHERE id = ?", run_id)
         return 0 if row and row["status"] in ("success", "partial") else 1
     if a.cmd == "digest":
-        r = sweep.digest(db, s, notify_on=not a.no_notify)
+        r = alerts.digest(db, s, notify_on=not a.no_notify)
         print(r)
         return 0 if r in ("sent", "off", "nothing new") else 1
     if a.cmd == "push-test":

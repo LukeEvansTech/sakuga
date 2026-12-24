@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 from fieldkit import push
 from sakuga import __main__ as cli
-from sakuga import config, sweep
+from sakuga import alerts, config, sweep
 from sakuga.web import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,7 +84,7 @@ def pushover(monkeypatch, answer="sent"):
     sent = []
     # The channels only: notify.send itself runs, so its push to the phones is the real one.
     monkeypatch.setattr(sweep.notify, "_apprise", lambda *a, **k: sent.append((a, k)) or answer)
-    monkeypatch.setattr(sweep.mail, "run", lambda *_a: ("off", []))
+    monkeypatch.setattr(alerts.mail, "run", lambda *_a: ("off", []))
     return sent
 
 
@@ -139,8 +139,8 @@ def test_each_alert_goes_to_the_phones_with_the_same_words(app, monkeypatch):
     sent = pushover(monkeypatch)
     apple = apple_answers(monkeypatch)
     client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
-    assert sweep.instant(db, s) == ["cel 2: sent"]
-    assert sweep.digest(db, s) == "sent"
+    assert alerts.instant(db, s) == ["cel 2: sent"]
+    assert alerts.digest(db, s) == "sent"
     phones = apple.sent()
     assert [(p["aps"]["alert"]["title"], p["aps"]["alert"]["body"]) for p, _ in phones] == [
         a[1:3] for a, _ in sent
@@ -160,7 +160,7 @@ def test_no_notify_sends_nothing_to_the_phones(app, monkeypatch):
     pushover(monkeypatch)
     apple = apple_answers(monkeypatch)
     client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
-    assert sweep.digest(db, s, notify_on=False) == "off"
+    assert alerts.digest(db, s, notify_on=False) == "off"
     assert not apple.requests
 
 
@@ -169,8 +169,8 @@ def test_with_apns_unset_nothing_reaches_apple_and_pushover_is_unchanged(app, mo
     sent = pushover(monkeypatch)
     apple = apple_answers(monkeypatch)
     client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
-    sweep.instant(db, s)
-    sweep.digest(db, s)
+    alerts.instant(db, s)
+    alerts.digest(db, s)
     assert not apple.requests
     assert [a for a, _ in sent] == [
         (
@@ -214,10 +214,10 @@ def test_a_failed_push_never_fails_the_alert(app, monkeypatch, how):
         monkeypatch.setattr(
             push, "send", functools.partial(push.send, transport=httpx.MockTransport(unreachable))
         )
-    assert sweep.instant(db, s) == ["cel 2: sent"]
+    assert alerts.instant(db, s) == ["cel 2: sent"]
     assert db.one("SELECT instant_sent FROM cels WHERE id = 2")["instant_sent"]
-    assert sweep.digest(db, s) == "sent"
-    assert not sweep.pending(db)
+    assert alerts.digest(db, s) == "sent"
+    assert not alerts.pending(db)
     assert len(sent) == 2
 
 
@@ -227,16 +227,16 @@ def test_an_alert_is_marked_sent_on_the_channels_answer_not_the_phones(app, monk
     pushover(monkeypatch, refused)
     apple = apple_answers(monkeypatch)
     client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
-    assert sweep.instant(db, s) == ["cel 2: failed"]
+    assert alerts.instant(db, s) == ["cel 2: failed"]
     assert db.one("SELECT instant_sent FROM cels WHERE id = 2")["instant_sent"] is None
-    assert sweep.digest(db, s) == refused
-    assert sweep.pending(db)
+    assert alerts.digest(db, s) == refused
+    assert alerts.pending(db)
     assert len(apple.requests) == 2  # the phone took both, and neither is marked
     db.run("UPDATE cels SET first_seen = '2025-12-31 09:00:00' WHERE id = 2")
     retried = pushover(monkeypatch)
-    assert sweep.instant(db, s) == ["cel 2: sent"]
+    assert alerts.instant(db, s) == ["cel 2: sent"]
     assert len(retried) == 1 and len(apple.requests) == 2
-    assert not sweep.instant(db, s)
+    assert not alerts.instant(db, s)
     assert db.one("SELECT instant_sent FROM cels WHERE id = 2")["instant_sent"]
 
 
@@ -245,8 +245,8 @@ def test_an_alert_sent_once_is_in_the_history_once(app, monkeypatch):
     pushover(monkeypatch)
     apple_answers(monkeypatch)
     client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
-    sweep.instant(db, s)
-    sweep.digest(db, s)
+    alerts.instant(db, s)
+    alerts.digest(db, s)
     r = client.get("/api/v1/notifications")
     assert r.status_code == 200
     assert [(n["title"], n["open"], n["state_label"]) for n in r.json()["items"]] == [
@@ -278,5 +278,5 @@ def test_the_cel_alert_fixture_is_what_a_cel_alert_sends(app, monkeypatch):
     pushover(monkeypatch)
     apple = apple_answers(monkeypatch)
     client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
-    sweep.instant(db, s)
+    alerts.instant(db, s)
     assert json.loads(apple.requests[0].content) == json.loads(FIXTURE.read_text())
