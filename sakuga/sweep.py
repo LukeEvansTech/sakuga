@@ -1,6 +1,6 @@
 """One sweep: read every source, catalogue what passes, retire what is gone, alert GAINAX cels now.
 
-The daily digest (digest()) is separate: it sends the cels first seen since the last digest. A cel is
+The daily digest (alerts.digest()) is separate: it sends the cels first seen since the last digest. A cel is
 announced once in its life however often it is relisted, so a cel listed for years never alerts again.
 """
 
@@ -9,28 +9,29 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
-import threading
 import time
 from pathlib import Path
 
-from fieldkit import delivery, notify, runs
+from fieldkit import notify, runs
 
-from . import catalog, ebay, filters, images, mail, sources, votes
+from . import catalog, ebay, filters, images, sources, votes
+from .alerts import NOTIFY_LOCK, instant, now, price_text
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
 from .ledger import SiteLedger
 from .llm import LLM, TASTE
+from .recheck import (
+    backfill,
+    json_text,
+    notes_text,
+    recheck_dragon_ball,
+    recheck_wrong_show,
+    reconcile_hidden,
+)
 from .sources import UA, Raw, jobs, mercari_available, more_photos
 
 log = logging.getLogger(__name__)
-# The digest runs on its own scheduler thread: one lock covers choosing, sending and marking, so a
-# GAINAX cel cannot go out both instantly and in the digest.
-NOTIFY_LOCK = threading.Lock()
-
-
-def now() -> str:
-    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def search_jobs(s: Settings, client: ebay.Client | None = None) -> list:
@@ -114,12 +115,6 @@ def yen_per_gbp(raws: list[Raw], old: float | None) -> float | None:
     """Buyee prints both currencies on every card; their median ratio is the day's rate."""
     r = sorted(x.yen / x.gbp for x in raws if x.source == "Yahoo" and x.yen and x.gbp)
     return r[len(r) // 2] if r else old
-
-
-def price_text(yen: int | None, gbp: float | None) -> str:
-    if yen:
-        return f"¥{yen:,}" + (f" (~£{gbp:,.0f})" if gbp else "")
-    return f"£{gbp:,.0f}" if gbp else "price not shown"
 
 
 def _same_fn(db: DB, llm: LLM, img_dir: Path, listing_id: str, image: str):
@@ -280,8 +275,8 @@ def ingest(
                     yen,
                 )
             large = s.img_dir / images.large_name(old["image"])
-            # Back for sale after prune_large took its large copy. shortcut: the main photo only
-            # (further photos keep no address) and one try; `sakuga pictures` fetches one that failed.
+            # Back for sale after prune_large took its large copy. The main photo only, as
+            # nothing shows the others larger. shortcut: one try; `sakuga pictures` fetches one that failed.
             # From the address stored with the photo: the listing may show another one by now.
             if old["image"] and not old["active"] and old["img_url"] and not large.exists():
                 images.fetch_large(old["img_url"], large, raw.url)
@@ -389,7 +384,7 @@ def ingest(
                     k.kind,
                     v.get("title_en", ""),
                     raw.title[:300],
-                    _notes(v),
+                    notes_text(v),
                     image,
                     ph,
                     int(k.gainax),
@@ -437,7 +432,7 @@ def ingest(
             int(raw.auction),
             c["franchise"],
             k.kind,
-            _json(verdict),
+            json_text(verdict),
             int(k.ok),
             k.reason,
             t,
@@ -480,140 +475,6 @@ def rejected_twin(db: DB, franchise: str, ph: str):
         *keys,
     )
     return next((r for r in rows if images.distance(ph, r["phash"]) <= catalog.NEAR), None)
-
-
-def reconcile_hidden(db: DB) -> None:
-    """A cel is hidden exactly when it has sightings and the LLM rejected all of them.
-
-    Derived once per sweep, so every path that moves listings (relists, late-photo regrouping) agrees.
-    """
-    with NOTIFY_LOCK:
-        db.run(
-            "UPDATE cels SET rejected = (EXISTS (SELECT 1 FROM listings l WHERE l.cel_id = cels.id)"
-            " AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.cel_id = cels.id AND l.ok = 1)),"
-            " kind = CASE WHEN id IN (SELECT cel_id FROM listings WHERE ok = 1 AND kind = 'limited')"
-            " THEN 'limited' WHEN kind = 'limited' THEN 'cel' ELSE kind END"
-        )
-
-
-def recheck_wrong_show(db: DB) -> int:
-    """Send to backfill every accepted listing whose stored verdict fails catalog.wrong_show.
-
-    Those verdicts came from before that rule, under a prompt that never warned of padded titles, so
-    the LLM is asked again rather than taken at its old word; backfill drops the listing if it still
-    names another show. Returns the number sent.
-    """
-    sent = 0
-    for r in db.all(
-        "SELECT id, franchise, verdict, hinted FROM listings"
-        " WHERE ok = 1 AND recheck = 0 AND verdict != ''"
-    ):
-        try:
-            verdict = json.loads(r["verdict"])
-        except json.JSONDecodeError:
-            continue
-        if isinstance(verdict, dict) and catalog.wrong_show(
-            r["franchise"], verdict, bool(r["hinted"])
-        ):
-            db.run("UPDATE listings SET recheck = 1 WHERE id = ?", r["id"])
-            sent += 1
-    return sent
-
-
-DB_SERIES = "dragonball_series_rechecked"  # kv: the one-off below has run
-
-
-def recheck_dragon_ball(db: DB) -> int:
-    """Once: Dragon Ball listings the LLM rejected on a second look as another show, under the prompt
-    that called every character but Broly, Vegeta and Goku "other", wait hidden for backfill, which
-    brings them back if the LLM now names the series. Returns the number sent.
-
-    One rejected on first sight holds no cel and is left as it is: none had been by 2026-11-15 09:30,
-    and the rule had stood for under two hours.
-    """
-    if db.get(DB_SERIES, False):
-        return 0
-    labels = [FRANCHISES[k]["label"] for k in sorted(catalog.DRAGON_BALL) if k in FRANCHISES]
-    rows = [
-        r
-        for r in db.all("SELECT id, reason FROM listings WHERE ok = 0 AND cel_id IS NOT NULL")
-        if any(r["reason"].startswith(f"LLM: not {label},") for label in labels)
-    ]
-    with NOTIFY_LOCK, db.tx() as con:
-        for r in rows:
-            con.execute("UPDATE listings SET recheck = 1 WHERE id = ?", (r["id"],))
-        con.execute(
-            "INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)", (DB_SERIES, json.dumps(True))
-        )
-    return len(rows)
-
-
-MAX_BACKFILL = 50
-
-
-def backfill(db: DB, llm: LLM, s: Settings, limit: int = MAX_BACKFILL) -> int:
-    """Ask the LLM again about kept listings it never answered for (a timeout, a cut-off reply),
-    or whose further photos arrived after its verdict.
-
-    The verdict counts as it would have on first sight: a Cel Club cel, print or drawing leaves the
-    catalogue (its cel is hidden if nothing else holds it), and kind and GAINAX follow the LLM. Returns the number answered.
-    """
-    rows = db.all(
-        "SELECT l.id, l.title, l.extra, l.yen, l.gbp, l.image, l.photos, l.franchise, l.cel_id, l.hinted,"
-        " c.gainax FROM listings l LEFT JOIN cels c ON c.id = l.cel_id"
-        # A rejected listing is asked again only when sent back (recheck_dragon_ball).
-        " WHERE (l.ok = 1 AND l.verdict = '' OR l.recheck = 1) AND (l.ok = 1 OR l.cel_id IS NOT NULL)"
-        " AND l.image != ''"  # sold ones too: they hold a cel visible
-        # Never asked first, newest first; then the longest since the last try, so failures rotate.
-        " ORDER BY l.asked IS NOT NULL, l.asked, l.first_seen DESC LIMIT ?",
-        limit,
-    )
-    answered = 0
-    for r in rows:
-        db.run("UPDATE listings SET asked = ? WHERE id = ?", now(), r["id"])
-        more = json.loads(r["photos"]) if r["photos"] else []
-        verdict = llm.classify(
-            r["title"],
-            r["extra"],
-            price_text(r["yen"], r["gbp"]),
-            [s.img_dir / f for f in [r["image"], *more]],
-        )
-        if not verdict:
-            continue
-        answered += 1
-        k = catalog.keep(r["franchise"], filters.stored_kind(r), verdict, bool(r["hinted"]))
-        # One transaction per listing: an interruption leaves the listing and its cel consistent.
-        with NOTIFY_LOCK, db.tx() as con:
-            if not k.ok:
-                con.execute(
-                    "UPDATE listings SET verdict=?, ok=0, reason=?, kind=?, recheck=0 WHERE id=?",
-                    (_json(verdict), k.reason, k.kind, r["id"]),
-                )
-                # Hidden, not deleted: its id stays out of reuse (alert links), and relists still match it.
-                con.execute(
-                    "UPDATE cels SET rejected = 1 WHERE id = ? AND NOT EXISTS"
-                    " (SELECT 1 FROM listings WHERE cel_id = cels.id AND ok = 1)",
-                    (r["cel_id"],),
-                )
-                log.info("listing %s dropped on a second look: %s", r["id"], k.reason)
-                continue
-            con.execute(
-                "UPDATE listings SET verdict=?, kind=?, recheck=0, ok=1, reason='' WHERE id=?",
-                (_json(verdict), k.kind, r["id"]),
-            )
-            con.execute(
-                "UPDATE cels SET title_en = CASE WHEN title_en = '' THEN ? ELSE title_en END,"
-                " notes = CASE WHEN notes = '' THEN ? ELSE notes END,"
-                " kind = ?, gainax = ? WHERE id = ?",
-                (
-                    verdict.get("title_en", ""),
-                    _notes(verdict),
-                    k.kind,
-                    int(k.gainax),  # the LLM decides GAINAX either way, as on first sight
-                    r["cel_id"],
-                ),
-            )
-    return answered
 
 
 def candidates(db: DB, franchise: str, exclude: int = 0) -> list[catalog.Candidate]:
@@ -664,23 +525,6 @@ def regroup(db: DB, llm: LLM, s: Settings, raw: Raw, cel_id: int, image: str, ph
             con.execute(votes.CARRY, (cel_id, match))  # its verdict goes with it
             con.execute("DELETE FROM cels WHERE id = ?", (cel_id,))
     log.info("listing %s joined cel %d (its photo arrived late)", raw.id, match)
-
-
-def _json(v) -> str:
-    return json.dumps(v, ensure_ascii=False) if v else ""
-
-
-def _notes(v: dict) -> str:
-    bits = []
-    if v.get("characters"):
-        bits.append(", ".join(v["characters"]))
-    if v.get("episode_cut"):
-        bits.append(v["episode_cut"])
-    if v.get("background"):
-        bits.append("with background")
-    if v.get("notes"):
-        bits.append(v["notes"])
-    return " · ".join(bits)[:400]
 
 
 # How a listing missing from this sweep's results retires:
@@ -753,54 +597,6 @@ def retire(
         "UPDATE cels SET available = EXISTS (SELECT 1 FROM listings l WHERE l.cel_id = cels.id"
         " AND l.active = 1 AND l.ok = 1)"
     )
-
-
-def instant(db: DB, s: Settings) -> list[str]:
-    """Instant alerts under the notify lock."""
-    with NOTIFY_LOCK:
-        return _instant(db, s)
-
-
-def _instant(db: DB, s: Settings) -> list[str]:
-    """GAINAX limited cels alert at once (priority 1); everything else waits for the digest.
-
-    Read from the catalogue, not this sweep's new cels, so a send that failed is retried next sweep.
-    """
-    out = []
-    for cel in db.all(
-        "SELECT * FROM cels WHERE gainax = 1 AND baseline = 0 AND instant_sent IS NULL AND rejected = 0"
-        f" AND digest_id IS NULL AND mailed IS NULL AND {votes.NOT_BAD}"  # mailed: already carried
-    ):
-        cel_id = cel["id"]
-        lst = db.one(
-            "SELECT source, yen, gbp FROM listings l WHERE cel_id = ? AND ok = 1"
-            f" ORDER BY {catalog.BEST_FIRST} LIMIT 1",  # nosec B608
-            cel_id,
-        )
-        price = price_text(lst["yen"], lst["gbp"]) if lst else ""
-        title, body, button = notify.compose(
-            "GAINAX limited cel",
-            (cel["title_en"] or cel["title_jp"])[:120],
-            [price, lst["source"] if lst else "", cel["notes"]],
-            "cel",
-        )
-        # A refused channel is retried for the same discovery without repeating a
-        # confirmed phone alert. A reused id with a new discovery is a new event.
-        r = delivery.deliver(
-            db,
-            s.common,
-            f"cel/{cel_id}/{cel['instance']}",
-            title,
-            body,
-            s.common.link(f"/cel/{cel_id}"),
-            button,
-            open=f"cels/{cel_id}",
-            collapse=f"cels/{cel_id}",
-        ).required
-        if r == "sent":  # marked only after the send succeeded
-            db.run("UPDATE cels SET instant_sent = ? WHERE id = ?", now(), cel_id)
-        out.append(f"cel {cel_id}: {r}")
-    return out
 
 
 def run(
@@ -900,101 +696,3 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
         why = f"{type(e).__name__}: {e}"[:500]
         runs.finish(db, run_id, status="failed", error=why, noun="sweep")
     return run_id
-
-
-def new_since_digest(db: DB) -> list:
-    """Today's discoveries: cels first seen since the last digest. A GAINAX cel alerted instantly
-    never joins a digest, so it shows only until the next digest goes out."""
-    last = db.one("SELECT MAX(created) t FROM digests")
-    since = last["t"] if last and last["t"] else ""
-    return db.all(
-        "SELECT * FROM cels WHERE digest_id IS NULL AND baseline = 0 AND rejected = 0"
-        " AND (instant_sent IS NULL OR instant_sent >= ?) ORDER BY first_seen DESC",
-        since,
-    )
-
-
-def pending(db: DB) -> list:
-    """Cels first seen since the last digest (the first sweep's catalogue is not news)."""
-    return db.all(
-        "SELECT * FROM cels WHERE digest_id IS NULL AND baseline = 0 AND instant_sent IS NULL AND rejected = 0"
-        " ORDER BY first_seen DESC"
-    )
-
-
-def digest(db: DB, s: Settings, notify_on: bool = True) -> str:
-    """The daily digest under the notify lock."""
-    with NOTIFY_LOCK:
-        return _digest(db, s, notify_on)
-
-
-def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
-    """The daily alert: one Pushover message for every cel first seen since the last one (nothing
-    new, no message), and the daily email, which goes every day. The cels are marked as digested
-    once either channel delivered them."""
-    email, mailed = mail.run(db, s) if notify_on else ("off", [])
-    owed = pending(db)
-    cels = [c for c in owed if c["vote"] != "bad" or c["id"] in mailed]  # bad: not announced
-    if not cels:
-        log.info("digest: nothing new (email %s)", email)
-        return email if email.startswith("failed") else "nothing new"
-    by: dict[str, int] = {}
-    for c in cels:
-        by[c["franchise"]] = by.get(c["franchise"], 0) + 1
-    label = {k: f["label"] for k, f in filters.FRANCHISES.items()}
-    counts = ", ".join(f"{n} {label.get(k, k)}" for k, n in sorted(by.items(), key=lambda x: -x[1]))
-    facts = []
-    for c in cels[:3]:
-        lst = db.one(
-            "SELECT source, yen, gbp FROM listings l WHERE cel_id = ? AND ok = 1"
-            f" ORDER BY {catalog.BEST_FIRST} LIMIT 1",  # nosec B608
-            c["id"],
-        )
-        name = (c["title_en"] or c["title_jp"])[:60]
-        facts.append(f"{name} {price_text(lst['yen'], lst['gbp'])}" if lst else name)
-    n = len(cels)
-    if n > 3:
-        facts.append(f"{n - 3} more")
-    title, body, button = notify.compose(
-        "New cels" if n != 1 else "New cel", counts, facts, "today"
-    )
-    push = (
-        notify.send(
-            s.common.apprise_urls,
-            title,
-            body,
-            s.common.link("/today"),
-            button,
-            notify.QUIET,  # a digest is quiet, as every app's is
-            db=db,
-            common=s.common,
-        )
-        if notify_on
-        else "off"
-    )
-    # "sent" if either channel delivered; "off" (both off) keeps them pending
-    r = "sent" if "sent" in (push, email) else push if push != "off" else email
-    # Only what a channel delivered: Pushover sent `cels`, the email its own list. A cel emailed
-    # earlier whose marking was cut off (a restart) is caught here too.
-    # pending() is read after the email, so every cel it newly carried is in `cels`.
-    done = {
-        c["id"]
-        for c in owed  # one rated bad after an earlier email went is marked too, never pushed
-        if (c in cels and push == "sent")
-        or c["id"] in mailed
-        or c["mailed"] not in (None, "before email")
-    }
-    if done:
-        did = db.run(
-            "INSERT INTO digests (created, cels, result) VALUES (?,?,?)",
-            now(),
-            len(done),
-            f"push {push}, email {email}",
-        )
-        with db.tx() as con:
-            con.executemany(
-                "UPDATE cels SET digest_id = ? WHERE id = ? AND digest_id IS NULL",
-                [(did, i) for i in sorted(done)],
-            )
-    log.info("digest of %d cels: %s", n, r)
-    return r

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from fieldkit import runs
-from sakuga import config, sweep, web
+from sakuga import catalog, config, sweep, views, web
 from sakuga.db import DB
 from sakuga.web import create_app
 
@@ -162,8 +162,8 @@ def made(tmp_path, monkeypatch):
         if name.startswith(("SAKUGA_", "EBAY_")) or name in ("APPRISE_URLS", "APP_VERSION"):
             monkeypatch.delenv(name)
     monkeypatch.setenv("SAKUGA_DATA", str(tmp_path))
-    days = web.days_between
-    monkeypatch.setattr(web, "days_between", lambda a, b=None: days(a, b or NOW))
+    days = views.days_between
+    monkeypatch.setattr(views, "days_between", lambda a, b=None: days(a, b or NOW))
     monkeypatch.setattr(web.scheduler, "start", lambda *a, **k: None)
     monkeypatch.setattr(web.scheduler, "missed", lambda *a, **k: False)
     monkeypatch.setattr(web.scheduler, "next_time", lambda *a: NEXT)
@@ -333,9 +333,9 @@ def test_pages_show_the_words_the_phone_is_sent(made):
 def test_price_site_and_terms_words_come_from_one_place(made, monkeypatch):
     _, db = made
     cel(db, 9, "eva", "cel", "Invented cel with no price", NOW, NOW)
-    monkeypatch.setattr(web, "NO_PRICE", "Price not known")
-    monkeypatch.setattr(web, "site", lambda source: f"Site {source}")
-    monkeypatch.setattr(web, "details", lambda _x: "Terms here")
+    monkeypatch.setattr(views, "NO_PRICE", "Price not known")
+    monkeypatch.setattr(catalog, "site", lambda source: f"Site {source}")
+    monkeypatch.setattr(views, "details", lambda _x: "Terms here")
     c = TestClient(create_app(config.load(), db))
     card = next(x for x in c.get("/api/v1/cels?show=all").json()["items"] if x["id"] == 9)
     assert card["price"]["text"] == "Price not known"

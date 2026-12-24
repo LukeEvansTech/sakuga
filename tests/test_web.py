@@ -7,11 +7,12 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 from fieldkit import notify, runs
-from sakuga import catalog, config, mail, sweep, web
+from sakuga import alerts, catalog, config, mail, sweep, views
 from sakuga.db import DB
 from sakuga.llm import LLM
 from sakuga.sources import Raw
-from sakuga.web import create_app, mail_result
+from sakuga.views import mail_result
+from sakuga.web import create_app
 
 SHARED_SCRIPT = re.compile(r'<script defer src="/design/app\.js\?v=[^"]*"></script>')
 
@@ -137,18 +138,18 @@ def test_digest_marks_cels_only_after_send(env, monkeypatch):
         s, common=dataclasses.replace(s.common, apprise_urls="json://localhost")
     )
     monkeypatch.setattr(notify, "send", lambda *a, **k: "failed: down")
-    assert sweep.digest(db, s).startswith("failed")
-    assert len(sweep.pending(db)) == 2
+    assert alerts.digest(db, s).startswith("failed")
+    assert len(alerts.pending(db)) == 2
     sent = []
     monkeypatch.setattr(
         notify,
         "send",
         lambda u, title, body, link, lt, pr, **kw: sent.append((title, link)) or "sent",
     )
-    assert sweep.digest(db, s) == "sent"
+    assert alerts.digest(db, s) == "sent"
     assert sent[0][0].startswith("New cels: ") and sent[0][1].endswith("/today")
-    assert sweep.pending(db) == []
-    assert sweep.digest(db, s) == "nothing new"
+    assert alerts.pending(db) == []
+    assert alerts.digest(db, s) == "nothing new"
 
 
 def test_retire_rules(env):
@@ -193,8 +194,8 @@ def test_retire_needs_complete_reads_and_mercari_proof(env):
 
 def test_digest_off_keeps_cels_pending(env):
     s, db = env
-    assert sweep.digest(db, s) == "off"  # no APPRISE_URLS
-    assert len(sweep.pending(db)) == 2
+    assert alerts.digest(db, s) == "off"  # no APPRISE_URLS
+    assert len(alerts.pending(db)) == 2
 
 
 def test_instant_alert_retries_and_skips_digest(env, monkeypatch):
@@ -204,15 +205,15 @@ def test_instant_alert_retries_and_skips_digest(env, monkeypatch):
         s, common=dataclasses.replace(s.common, apprise_urls="json://localhost")
     )
     monkeypatch.setattr(notify, "channel_result", lambda *a: "failed")
-    sweep.instant(db, s)
+    alerts.instant(db, s)
     assert db.one("SELECT instant_sent FROM cels WHERE id = 2")["instant_sent"] is None
     monkeypatch.setattr(notify, "channel_result", lambda *a: "sent")
-    assert sweep.instant(db, s) == ["cel 2: sent"]  # retried on the next sweep
-    assert [c["id"] for c in sweep.pending(db)] == [3]  # announced once, not again in the digest
-    assert {c["id"] for c in sweep.new_since_digest(db)} == {2, 3}  # still on Today
+    assert alerts.instant(db, s) == ["cel 2: sent"]  # retried on the next sweep
+    assert [c["id"] for c in alerts.pending(db)] == [3]  # announced once, not again in the digest
+    assert {c["id"] for c in alerts.new_since_digest(db)} == {2, 3}  # still on Today
     db.run("INSERT INTO digests (created, cels, result) VALUES ('2999-01-01 00:00:00', 1, 'sent')")
-    assert {c["id"] for c in sweep.new_since_digest(db)} == {3}  # gone after the next digest
-    assert not sweep.instant(db, s)
+    assert {c["id"] for c in alerts.new_since_digest(db)} == {3}  # gone after the next digest
+    assert not alerts.instant(db, s)
 
 
 def test_interrupted_run_is_closed_on_start(env):
@@ -280,7 +281,7 @@ def test_backfill_drops_cel_club_and_fills_titles(env):
     gone = db.one("SELECT ok, reason, cel_id FROM listings WHERE id = 'yahoo:a2'")
     assert (gone["ok"], gone["reason"]) == (0, "LLM: Cel Club")
     assert db.one("SELECT rejected FROM cels WHERE id = 2")["rejected"] == 1  # hidden, id kept
-    assert all(c["id"] != 2 for c in sweep.pending(db))
+    assert all(c["id"] != 2 for c in alerts.pending(db))
     named = _Says({"kind": "cel", "title_en": "Rei in the entry plug", "notes": "no douga"})
     assert sweep.backfill(db, named, s) == 1  # yahoo:a1; answered listings are not asked again
     assert sweep.backfill(db, named, s) == 0
@@ -922,15 +923,15 @@ def test_ending_soonest_puts_the_nearest_end_first_and_no_end_last(env):
     db.run("UPDATE listings SET active = 1, ok = 1, ends = NULL")
     db.run("UPDATE listings SET ends = ? WHERE cel_id = 3", later(hours=5, minutes=30))
     db.run("UPDATE listings SET ends = ? WHERE cel_id = 1", later(days=2, hours=1))
-    f = web.DEFAULTS | {"sort": "ending"}
-    rows = web.catalogue_rows(db, f)
+    f = views.DEFAULTS | {"sort": "ending"}
+    rows = views.catalogue_rows(db, f)
     assert [r["id"] for r in rows][:2] == [3, 1] and rows[-1]["id"] == 2
-    views = {r["id"]: web.cel_view(db, r) for r in rows}
-    assert web.tile_days(views[3]).endswith(" · ends in 5 h")
-    assert web.tile_days(views[1]).endswith(" · ends in 2 d")
-    assert " · " not in web.tile_days(views[2])
-    assert views[3]["on_market"].endswith(" · ends in 5 h")
-    assert web.ends_words(later(seconds=-5)) == "ending now"
+    cards = {r["id"]: views.cel_view(db, r) for r in rows}
+    assert views.tile_days(cards[3]).endswith(" · ends in 5 h")
+    assert views.tile_days(cards[1]).endswith(" · ends in 2 d")
+    assert " · " not in views.tile_days(cards[2])
+    assert cards[3]["on_market"].endswith(" · ends in 5 h")
+    assert views.ends_words(later(seconds=-5)) == "ending now"
 
 
 def test_an_auction_past_its_end_says_so_and_hides_no_other(env):
@@ -949,14 +950,14 @@ def test_an_auction_past_its_end_says_so_and_hides_no_other(env):
     put("yahoo:day", 2, "残り時間 1日", 20000, hours=-3)  # whole days: up to 21 hours may be left
     put("yahoo:other", 3, "残り時間 3時間", 10000, hours=-3)
     put("yahoo:runs", 3, "残り時間 5時間", 150000, hours=5, minutes=30)
-    rows = web.catalogue_rows(db, web.DEFAULTS | {"sort": "ending"})
+    rows = views.catalogue_rows(db, views.DEFAULTS | {"sort": "ending"})
     assert [r["id"] for r in rows][:3] == [2, 3, 1]
-    said = {r["id"]: web.cel_view(db, r)["ends_text"] for r in rows}
+    said = {r["id"]: views.cel_view(db, r)["ends_text"] for r in rows}
     assert said == {1: "end time passed", 2: "ending now", 3: "ends in 5 h"} | {
         k: None for k in said if k > 3
     }
-    by_price = web.catalogue_rows(db, web.DEFAULTS | {"sort": "price_desc"})
-    view = web.cel_view(db, by_price[0])
+    by_price = views.catalogue_rows(db, views.DEFAULTS | {"sort": "price_desc"})
+    view = views.cel_view(db, by_price[0])
     assert by_price[0]["id"] == 3 and view["best"]["yen"] == 150000
     assert view["listings"][0]["id"] == "yahoo:runs"  # the phone's button opens the first
     db.run("UPDATE cels SET baseline = 0 WHERE id = 3")
@@ -964,7 +965,7 @@ def test_an_auction_past_its_end_says_so_and_hides_no_other(env):
     assert told["yen"] == 150000 and [p[1] for p in told["places"]] == ["¥150,000"]
     db.run("UPDATE listings SET yen = NULL WHERE id = 'yahoo:runs'")  # no price: last either way
     for sort in ("price", "price_desc"):
-        order = [r["id"] for r in web.catalogue_rows(db, web.DEFAULTS | {"sort": sort})]
+        order = [r["id"] for r in views.catalogue_rows(db, views.DEFAULTS | {"sort": sort})]
         assert order.index(3) > max(order.index(1), order.index(2))
 
 

@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from fieldkit import notify, runs
 from PIL import Image
-from sakuga import mail, sweep
+from sakuga import alerts, mail
 from sakuga.web import create_app
 
 T = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
@@ -63,8 +63,8 @@ def test_off_until_configured(env):  # pylint: disable=redefined-outer-name
     s, db = env
     assert not s.common.mail_on
     assert mail.run(db, s) == ("off", [])
-    assert sweep.digest(db, s) == "off"  # no Pushover either: the cels stay pending
-    assert len(sweep.pending(db)) == 2
+    assert alerts.digest(db, s) == "off"  # no Pushover either: the cels stay pending
+    assert len(alerts.pending(db)) == 2
 
 
 # pylint: disable-next=redefined-outer-name
@@ -87,8 +87,8 @@ def test_email_alone_delivers_the_digest(mailed, monkeypatch):
         return real_run(db_, s_)
 
     monkeypatch.setattr(mail, "run", late_cel)
-    assert sweep.digest(db, s) == "sent"
-    assert sweep.pending(db) == []  # marked: the email delivered them, the late one too
+    assert alerts.digest(db, s) == "sent"
+    assert alerts.pending(db) == []  # marked: the email delivered them, the late one too
     monkeypatch.setattr(mail, "run", real_run)
     msg = FakeSMTP.sent[-1]
     assert msg["Subject"] == "Sakuga: 3 new cels (3 Eva)"
@@ -111,15 +111,15 @@ def test_email_alone_delivers_the_digest(mailed, monkeypatch):
     assert row["result"] == "push off, email sent"
 
     # The next morning: nothing new, but the email still goes, and says so.
-    assert sweep.digest(db, s) == "nothing new"
+    assert alerts.digest(db, s) == "nothing new"
     assert FakeSMTP.sent[-1]["Subject"] == "Sakuga: no new cels, 4 for sale"
 
 
 def test_failed_email_keeps_its_start(mailed, monkeypatch):  # pylint: disable=redefined-outer-name
     s, db = mailed
     FakeSMTP.fail = True
-    assert sweep.digest(db, s) == "failed: OSError"
-    assert len(sweep.pending(db)) == 2
+    assert alerts.digest(db, s) == "failed: OSError"
+    assert len(alerts.pending(db)) == 2
     assert db.one("SELECT COUNT(*) n FROM cels WHERE mailed IS NOT NULL")["n"] == 0
 
     # Pushover delivers while the relay is down: the cels are digested, and still emailed later.
@@ -127,15 +127,15 @@ def test_failed_email_keeps_its_start(mailed, monkeypatch):  # pylint: disable=r
         s, common=dataclasses.replace(s.common, apprise_urls="json://localhost")
     )
     monkeypatch.setattr(notify, "send", lambda *a, **k: "sent")
-    assert sweep.digest(db, s2) == "sent"
-    assert sweep.pending(db) == []
+    assert alerts.digest(db, s2) == "sent"
+    assert alerts.pending(db) == []
     FakeSMTP.fail = False
     assert mail.run(db, s)[0] == "sent"
     assert FakeSMTP.sent[-1]["Subject"].startswith("Sakuga: 2 new cels")
 
     # A quiet day whose email fails is a failure, not "nothing new".
     FakeSMTP.fail = True
-    assert sweep.digest(db, s) == "failed: OSError"
+    assert alerts.digest(db, s) == "failed: OSError"
 
 
 def test_new_cel_after_an_email(mailed):  # pylint: disable=redefined-outer-name
@@ -210,8 +210,8 @@ def test_web_copy(mailed):  # pylint: disable=redefined-outer-name
 def test_cut_off_marking_is_reconciled(mailed):  # pylint: disable=redefined-outer-name
     s, db = mailed
     db.run("UPDATE cels SET mailed = ? WHERE id = 2", T)  # emailed, then the pod restarted
-    assert sweep.digest(db, s) == "sent"  # the email carries cel 3 only
-    assert sweep.pending(db) == []
+    assert alerts.digest(db, s) == "sent"  # the email carries cel 3 only
+    assert alerts.pending(db) == []
     assert db.one("SELECT cels FROM digests")["cels"] == 2
 
 
@@ -263,15 +263,15 @@ def test_each_email_keeps_its_own_selection_on_the_web_and_phone(mailed, monkeyp
     s, db = mailed
     if compact:
         monkeypatch.setattr(mail.fkmail, "CLIPPED", 1000)
-    assert sweep.digest(db, s) == "sent"
+    assert alerts.digest(db, s) == "sent"
     db.run(
         "INSERT INTO cels (id, franchise, kind, title_en, first_seen, last_seen)"
         " VALUES (9, 'eva', 'cel', 'Late', ?, ?)",
         T,
         T,
     )
-    assert sweep.digest(db, s) == "sent"
-    assert sweep.digest(db, s) == "nothing new"
+    assert alerts.digest(db, s) == "sent"
+    assert alerts.digest(db, s) == "nothing new"
     web = TestClient(create_app(s, db), base_url=s.common.public_url, follow_redirects=False)
     for key, ids in [(3, []), (2, [9]), (1, [3, 2])]:
         msg = FakeSMTP.sent[key - 1]
@@ -320,15 +320,15 @@ def test_the_email_says_nothing_of_sweeps_or_searches(mailed):
 
 def test_a_failed_email_sends_one_alert_until_one_goes(mailed, monkeypatch):
     s, db = mailed
-    alerts = []
-    monkeypatch.setattr(notify, "send", lambda _u, *a, **_k: alerts.append(a[:2]) or "sent")
+    told_of = []
+    monkeypatch.setattr(notify, "send", lambda _u, *a, **_k: told_of.append(a[:2]) or "sent")
     FakeSMTP.fail = True
-    sweep.digest(db, s)
-    (title, body), *_ = alerts
+    alerts.digest(db, s)
+    (title, body), *_ = told_of
     assert title == "Problem: the mail failed" and "OSError" in body and "relay down" not in body
 
     def told():
-        return sum(t == title for t, _ in alerts)
+        return sum(t == title for t, _ in told_of)
 
     mail.run(db, s)
     assert told() == 1  # said already
