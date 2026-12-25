@@ -335,16 +335,25 @@ def classify(
     return None
 
 
-YEN_RE = re.compile(r"([\d,]+)\s*(?:円|YEN)")
+# A price starts with a digit and has at most 12 digits and commas. A longer number is not a price,
+# and neither is a part of it.
+YEN_RE = re.compile(r"(?<![\d,])(\d[\d,]{0,11})\s*(?:円|YEN)")
 # "£677.28" in English, "(677.28ポンド)" on Buyee's Japanese pages.
-GBP_RE = re.compile(r"£\s*\|?\s*([\d,]+(?:\.\d+)?)|([\d,]+(?:\.\d+)?)\s*ポンド")
+GBP_RE = re.compile(
+    r"£\s*\|?\s*(\d[\d,]{0,11}(?![\d,])(?:\.\d+)?)"
+    r"|(?<![\d,.])(\d[\d,]{0,11}(?:\.\d+)?)\s*ポンド"
+)
+MAX_YEN = 999_999_999  # more than this is not a cel's price
+MAX_GBP = 9_999_999
 
 
 def yen_of(text: str) -> int | None:
     m = YEN_RE.search(text)
-    return int(m.group(1).replace(",", "")) if m else None
+    yen = int(m.group(1).replace(",", "")) if m else None
+    return yen if yen is not None and yen <= MAX_YEN else None
 
 
 def gbp_of(text: str) -> float | None:
     m = GBP_RE.search(text)
-    return float((m.group(1) or m.group(2)).replace(",", "")) if m else None
+    gbp = float((m.group(1) or m.group(2)).replace(",", "")) if m else None
+    return gbp if gbp is not None and gbp <= MAX_GBP else None

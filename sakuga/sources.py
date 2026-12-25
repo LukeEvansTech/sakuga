@@ -199,6 +199,7 @@ def mercari(page, q: str) -> list[Raw]:
             continue
         parts = [p.strip() for p in r["text"].split("\n") if p.strip()]
         title = parts[-1] if parts else re.sub(r"のサムネイル$", "", r["alt"])
+        price = " ".join(parts[:-1])  # the title is the last line, the price is above it
         out.append(
             Raw(
                 id="mercari:" + r["href"].rstrip("/").split("/")[-1],
@@ -206,8 +207,8 @@ def mercari(page, q: str) -> list[Raw]:
                 title=title,
                 url=r["href"].split("?")[0],
                 img_url=r["img"],
-                yen=yen_of(r["text"]),
-                gbp=gbp_of(r["text"].replace("\n", " ")),
+                yen=yen_of(price),
+                gbp=gbp_of(price),
                 info="fixed price",
             )
         )
@@ -230,8 +231,8 @@ def mandarake_shop(page) -> list[Raw]:
     out = Results()
     out.complete = len(rows) < PAGE_CAP
     for r in rows:
-        m = re.search(r"([\d,]+)円\s*\(税込\s*([\d,]+)円\)", r["text"])
-        yen = int(m.group(2).replace(",", "")) if m else yen_of(r["text"])
+        m = re.search(r"\d円\s*\(税込\s*([\d,]+円)\)", r["text"])  # with tax, where it says so
+        yen = yen_of(m.group(1) if m else r["text"])
         out.append(
             Raw(
                 id="mandarake:" + r["id"],

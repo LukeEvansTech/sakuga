@@ -290,6 +290,27 @@ def test_a_crashed_sweep_says_so_in_an_alert(env, monkeypatch):
     assert not sent
 
 
+def test_a_sweep_that_left_a_listing_out_is_partial(env, monkeypatch):
+    s, db = env
+
+    def collect(_s, db, run_id, _check=None):
+        runs.source(db, run_id, "a", count=2)
+        return [], set(), set(), {}
+
+    lost = {"yahoo:x1"}
+    got = {"seen": set(), "kept": 1, "new_cels": [], "lost": lost}
+    monkeypatch.setattr(sweep, "collect", collect)
+    monkeypatch.setattr(sweep, "ingest", lambda *_a, **_k: got)
+
+    def last():
+        rid = sweep.run(db, s, notify_on=False, llm=LLM("", "", "claude"))
+        return tuple(db.one("SELECT status, error FROM runs WHERE id = ?", rid))
+
+    assert last() == ("partial", "1 listing left out: see the log")
+    lost.clear()
+    assert last() == ("success", None)
+
+
 def test_a_sweep_that_read_nothing_says_so_once(env, monkeypatch):
     s, db = env
     works = False

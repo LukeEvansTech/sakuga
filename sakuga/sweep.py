@@ -25,6 +25,7 @@ from .recheck import (
     backfill,
     json_text,
     notes_text,
+    one_listing,
     recheck_dragon_ball,
     recheck_wrong_show,
     reconcile_hidden,
@@ -233,20 +234,23 @@ def ingest(
     quiet: frozenset[str] | set[str] = frozenset(),
     quiet_franchises: frozenset[str] | set[str] = frozenset(),
 ) -> dict:
-    """Store and catalogue one sweep's listings. Returns counts and the new cel ids.
+    """Store and catalogue one sweep's listings. Returns counts, the new cel ids and, as lost, the
+    ids of listings that could not be stored: each is tried again next sweep, and never retired here.
 
     quiet holds sources, and quiet_franchises franchises, still on their first read: their new cels
     are baseline, never announced (a franchise added later brings years of listings at once)."""
     t = now()
     seen: set[str] = set()
-    kept, new_cels = 0, []
+    kept: set[str] = set()
+    lost: set[str] = set()
+    first_read: set[str] = set()  # new listings on a quiet read
+    new_cels: list[int] = []
     deferred: dict[str, str] = {}  # listing id -> photo hash
     # Deferred on an earlier quiet read, by id and by photo (a relist under a new id).
     held: dict[str, str] = dict(db.get(QUIET_HELD, []))
     held_ph = [h for h in held.values() if h]
-    for raw in raws:
-        if raw.id in seen:
-            continue
+
+    def store(raw: Raw) -> None:
         yen = raw.yen or (round(raw.gbp * rate) if raw.gbp and rate else None)
         gbp = raw.gbp or (raw.yen / rate if raw.yen and rate else None)
         old = db.one(
@@ -314,9 +318,9 @@ def ingest(
                     raw.id,
                 )
             if old["ok"] and old["cel_id"]:
-                kept += 1
+                kept.add(raw.id)
                 db.run("UPDATE cels SET last_seen=?, available=1 WHERE id=?", t, old["cel_id"])
-            continue
+            return
 
         # Converted first, so the minimum price applies to Mercari's pound-only prices too.
         c = filters.classify(
@@ -329,8 +333,10 @@ def ingest(
             hint=raw.hint,
         )
         if not c:
-            continue
+            return
         seen.add(raw.id)
+        if baseline or raw.source in quiet or c["franchise"] in quiet_franchises:
+            first_read.add(raw.id)
         image, ph = images.download_main(raw, s.img_dir)
         more, settled = _download_more(raw, s.img_dir)
         verdict = llm.classify(
@@ -356,14 +362,14 @@ def ingest(
                 deferred[raw.id] = ph or held.get(raw.id, "")  # a failed retry keeps the photo
                 if ph:
                     held_ph.append(ph)  # a later listing this sweep may show it too
-            continue
+            return
         k = catalog.keep(c["franchise"], c["kind"], verdict, c["hinted"])
         if verdict is None and (twin := rejected_twin(db, c["franchise"], ph)):
             # No answer this time, but the same photo was rejected before: a relist of that artwork.
             k = catalog.Keep(False, twin["kind"], False, f"same photo as rejected {twin['id']}")
         cel_id = None
+        still = False
         if k.ok:
-            kept += 1
             cands = candidates(db, c["franchise"])
             cel_id = catalog.group(
                 ph, c["franchise"], cands, _same_fn(db, llm, s.img_dir, raw.id, image), raw.title
@@ -375,88 +381,101 @@ def ingest(
                 or raw.id in held
                 or _held_photo(held_ph, ph)
             )
-            if cel_id is None:
-                cel_id = db.run(
+        added = k.ok and cel_id is None
+        # One transaction: a listing and its cel are stored together or not at all.
+        with db.tx() as con:
+            if added:
+                cur = con.execute(
                     "INSERT INTO cels (franchise, kind, title_en, title_jp, notes, image, phash, gainax,"
                     " baseline, first_seen, last_seen, vote_rev)"  # from the clock: votes.py
                     " VALUES (?,?,?,?,?,?,?,?,?,?,?, CAST(strftime('%s','now') AS INTEGER))",
-                    c["franchise"],
-                    k.kind,
-                    v.get("title_en", ""),
-                    raw.title[:300],
-                    notes_text(v),
-                    image,
-                    ph,
-                    int(k.gainax),
-                    int(still),
-                    t,
-                    t,
+                    (
+                        c["franchise"],
+                        k.kind,
+                        v.get("title_en", ""),
+                        raw.title[:300],
+                        notes_text(v),
+                        image,
+                        ph,
+                        int(k.gainax),
+                        int(still),
+                        t,
+                        t,
+                    ),
                 )
-                if not still:
-                    new_cels.append(cel_id)
-            else:
+                cel_id = int(cur.lastrowid or 0)
+            elif k.ok:
                 # An accepted listing joining a cel hidden on a second look brings it back, as it now reads.
-                db.run(
+                con.execute(
                     "UPDATE cels SET last_seen=?, available=1,"
                     " kind = CASE WHEN rejected THEN ? ELSE kind END,"
                     " gainax = CASE WHEN rejected THEN ? ELSE gainax END, rejected=0 WHERE id=?",
-                    t,
-                    k.kind,
-                    int(k.gainax),
-                    cel_id,
+                    (t, k.kind, int(k.gainax), cel_id),
                 )
                 if image:
-                    db.run(
+                    con.execute(
                         "UPDATE cels SET image=?, phash=? WHERE id=? AND image=''",
-                        image,
-                        ph,
-                        cel_id,
+                        (image, ph, cel_id),
                     )
-        db.run(
-            "INSERT INTO listings (id, source, cel_id, title, extra, url, img_url, image, phash, yen, gbp,"
-            " info, auction, franchise, kind, verdict, ok, reason, first_seen, last_seen, photos,"
-            " photos_done, recheck, hinted, ends)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            raw.id,
-            raw.source,
-            cel_id,
-            raw.title[:500],
-            raw.extra[:500],
-            raw.url,
-            raw.img_url,
-            image,
-            ph,
-            yen,
-            gbp,
-            raw.info[:200],
-            int(raw.auction),
-            c["franchise"],
-            k.kind,
-            json_text(verdict),
-            int(k.ok),
-            k.reason,
-            t,
-            t,
-            json.dumps(more),
-            int(settled and raw.full in ("", raw.img_url)),  # 0: the missing are tried again
-            int(
-                bool(more) and not image
-            ),  # withheld for want of the main photo: asked once it comes
-            int(c["hinted"]),
-            (catalog.ends(raw.info, raw.at) or (None,))[0],
-        )
-        if yen:
-            db.run(
-                "INSERT OR IGNORE INTO prices (listing_id, seen, yen) VALUES (?,?,?)",
-                raw.id,
-                t,
-                yen,
+            con.execute(
+                "INSERT INTO listings (id, source, cel_id, title, extra, url, img_url, image, phash, yen, gbp,"
+                " info, auction, franchise, kind, verdict, ok, reason, first_seen, last_seen, photos,"
+                " photos_done, recheck, hinted, ends)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    raw.id,
+                    raw.source,
+                    cel_id,
+                    raw.title[:500],
+                    raw.extra[:500],
+                    raw.url,
+                    raw.img_url,
+                    image,
+                    ph,
+                    yen,
+                    gbp,
+                    raw.info[:200],
+                    int(raw.auction),
+                    c["franchise"],
+                    k.kind,
+                    json_text(verdict),
+                    int(k.ok),
+                    k.reason,
+                    t,
+                    t,
+                    json.dumps(more),
+                    # 0: the missing are tried again
+                    int(settled and raw.full in ("", raw.img_url)),
+                    # withheld for want of the main photo: asked once it comes
+                    int(bool(more) and not image),
+                    int(c["hinted"]),
+                    (catalog.ends(raw.info, raw.at) or (None,))[0],
+                ),
             )
-        # Held until stored (seen and not deferred again), then forgotten.
-    stored = seen - set(deferred)
+            if yen:
+                con.execute(
+                    "INSERT OR IGNORE INTO prices (listing_id, seen, yen) VALUES (?,?,?)",
+                    (raw.id, t, yen),
+                )
+        if k.ok:
+            kept.add(raw.id)
+        if added and cel_id and not still:
+            new_cels.append(cel_id)
+
+    for raw in raws:
+        if raw.id in seen:
+            continue
+        with one_listing(raw.id, lost):
+            store(raw)
+        if raw.id in lost:
+            seen.add(raw.id)  # it is on its site: not retired
+            if raw.id in first_read:  # stored on a later sweep, it is still not news
+                deferred.setdefault(raw.id, held.get(raw.id, ""))
+    # Held until stored (seen and not deferred again), then forgotten.
+    stored = seen - set(deferred) - lost
     still_held = {i: h for i, h in held.items() if i not in stored} | deferred
     db.put(QUIET_HELD, sorted(still_held.items())[-MAX_HELD:])
-    return {"seen": seen, "kept": kept, "new_cels": new_cels}
+    return {"seen": seen, "kept": len(kept), "new_cels": new_cels, "lost": lost}
 
 
 def _held_photo(held: list[str], ph: str) -> bool:
@@ -643,7 +662,7 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
         recheck_dragon_ball(db)  # before ingest, so no relist inherits a rejection it reverses
         got = ingest(db, s, model, raws, rate, baseline, quiet, quiet_f)
         recheck_wrong_show(db)
-        backfill(db, model, s)
+        backfill(db, model, s, lost=got["lost"])
         reconcile_hidden(db)
         # A source not searched at all (eBay without keys) proves nothing about its listings.
         unsearched = set(ALL_SOURCES) - families
@@ -679,7 +698,12 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
         # The alert's words: a search's own error can quote an address.
         why = None if read_ok else f"none of the {len(tried)} searches worked"
         told, sent = s.common if notify_on else None, "; ".join(alerts)
-        status = SiteLedger().finish(db, run_id, alerts=sent, error=why, common=told, noun="sweep")
+        state = None  # from the searches
+        if read_ok and got["lost"]:
+            state, why = "partial", f"{runs.count(len(got['lost']))} left out: see the log"
+        status = SiteLedger().finish(
+            db, run_id, state, alerts=sent, error=why, common=told, noun="sweep"
+        )
         log.info(
             "sweep %d %s: %d listings, %d kept, %d new cels, %d LLM calls",
             run_id,
