@@ -1,6 +1,6 @@
 """Filter tests on real titles seen 2026-11-04 (ported from the celwatch watcher)."""
 
-from sakuga.filters import classify, franchise_of, gbp_of
+from sakuga.filters import classify, franchise_of, gbp_of, yen_of
 
 
 def k(title, extra="", yen=None, cat=True, auction=True):
@@ -94,6 +94,19 @@ def test_gbp_from_both_page_languages():
     assert gbp_of("(677.28ポンド)") == 677.28
     assert gbp_of("£1,503") == 1503.0
     assert gbp_of("575円") is None
+
+
+def test_a_price_is_a_whole_number_within_bounds():
+    assert yen_of("12,000 円") == 12000
+    assert yen_of("現在 575YEN") == 575
+    assert yen_of("999,999,999円") == 999_999_999
+    assert yen_of("1,000,000,000円") is None
+    assert yen_of("1234567890123円") is None  # nor its last 12 digits
+    assert yen_of(",円") is None
+    assert gbp_of("£ | 60.00") == 60.0
+    assert gbp_of("£10,000,000") is None
+    assert gbp_of("£1234567890123") is None
+    assert gbp_of("1234567890123.50ポンド") is None
 
 
 def test_cel_club_in_any_spelling_is_dropped():

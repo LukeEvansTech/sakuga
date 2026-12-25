@@ -82,3 +82,46 @@ def test_mandarake_auction_reads_every_page(monkeypatch):
     del totals[2]  # a page that fails is a failed search, never a short one
     with pytest.raises(TimeoutError):
         sources.mandarake_auction(None)
+
+
+class _Page:
+    """A results page that is loaded, with these cards on it."""
+
+    url = "https://example.invalid/"
+
+    def __init__(self, cards):
+        self.cards = cards
+
+    def goto(self, *_a, **_k):
+        return None
+
+    def query_selector(self, _sel):
+        return True
+
+    def evaluate(self, *_a):
+        return self.cards
+
+
+def test_mercari_reads_the_price_above_the_title(monkeypatch):
+    monkeypatch.setattr(sources, "_load", lambda *_a: None)
+    monkeypatch.setattr(sources, "_scroll_to_bottom", lambda _p: None)
+    href = "https://jp.mercari.com/item/m1"
+    card_text = {
+        "£\n60.00\nエヴァ セル画": (None, 60.0),
+        "12,000円\nエヴァ セル画": (12000, None),
+        "£\n60.00\nエヴァ セル画 定価500円": (None, 60.0),
+        "エヴァ セル画 £5": (None, None),
+    }
+    for text, price in card_text.items():
+        (got,) = sources.mercari(_Page([{"href": href, "text": text, "alt": "", "img": ""}]), "x")
+        assert (got.yen, got.gbp) == price, text
+        assert got.title == text.rsplit("\n", maxsplit=1)[-1]
+
+
+def test_the_mandarake_shop_price_is_the_one_with_tax(monkeypatch):
+    monkeypatch.setattr(sources, "_load", lambda *_a: None)
+    cards = [
+        {"id": "1", "text": "セル画 5,000円 (税込 5,500円)", "alt": "", "img": ""},
+        {"id": "2", "text": "セル画 7,000円", "alt": "", "img": ""},
+    ]
+    assert [r.yen for r in sources.mandarake_shop(_Page(cards))] == [5500, 7000]

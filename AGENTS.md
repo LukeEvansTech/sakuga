@@ -27,6 +27,9 @@ how to run it; this file holds what the code does not say.
   so the link survives a restart. It records only the selection and never confirms delivery.
 - **A failed search is not an empty one.** `retire()` skips every listing of a site whose search failed
   this sweep, or live cels go dark.
+- **A listing that cannot be stored is left out.** `recheck.one_listing` logs it, the rest of the sweep goes
+  on, and the run is marked partial. It is not retired, it is tried again next sweep, and on a quiet read it stays
+  quiet. A listing and its new cel are written in one transaction, so no cel is left without a listing.
 - **Every source is searched in every sweep, twice a day** (owner's decision, 2026-12-16): do not add sweeps. A listing
   that comes and goes between two is never seen: replayed over six weeks, 4 of 342 cels.
 - **The email never mentions sweeps, searches or sources that failed** (owner's decision, 2026-12-16): `/runs`
