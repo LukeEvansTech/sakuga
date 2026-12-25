@@ -6,7 +6,7 @@ import urllib.error
 
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
+from PIL import Image, PngImagePlugin
 from sakuga import images, sweep
 from sakuga.__main__ import main
 from sakuga.db import DB
@@ -110,6 +110,28 @@ def test_two_files_and_the_hash_unchanged(tmp_path):
     assert not list(tmp_path.glob("*.tmp"))
     small, _ = images.store(jpeg(600, 400), tmp_path)
     assert not (tmp_path / images.large_name(small)).exists()
+
+
+def png_with_comment(w, h):
+    text = PngImagePlugin.PngInfo()
+    text.add_text("comment", "a short note")
+    out = io.BytesIO()
+    Image.new("RGB", (w, h), (200, 40, 40)).save(out, "PNG", pnginfo=text)
+    return out.getvalue()
+
+
+def test_a_photo_is_saved_without_the_comment_of_its_source(tmp_path):
+    raw = png_with_comment(800, 400)
+    assert Image.open(io.BytesIO(raw)).info["comment"] == "a short note"
+    name, _ = images.store(raw, tmp_path)
+    for file in (name, images.large_name(name)):
+        saved = Image.open(tmp_path / file)
+        assert saved.format == "JPEG" and "comment" not in saved.info
+
+
+def test_a_photo_with_a_comment_keeps_its_size(tmp_path):
+    name, _ = images.store(png_with_comment(300, 200), tmp_path)
+    assert Image.open(tmp_path / name).size == (300, 200)
 
 
 def test_grid_photos_open_apart_from_cel_links_and_votes(env):

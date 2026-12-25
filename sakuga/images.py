@@ -119,7 +119,8 @@ def full(img_dir: Path, name: str) -> str:
 def _save(img: Image.Image, path: Path, quality: int = 85) -> None:
     if not path.exists():
         tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")  # the sweep and a back-fill may race
-        img.save(tmp, "JPEG", quality=quality)
+        # Pillow would copy the source image's comment; no page reads it
+        img.save(tmp, "JPEG", quality=quality, comment=b"")
         tmp.replace(path)
 
 
