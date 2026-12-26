@@ -224,11 +224,24 @@ def test_rare_note_and_second_page_use_batched_sightings(made, monkeypatch):
     assert [x["id"] for x in broad["items"]] == list(range(954, 904, -1))
     assert len(reads) == 3
     reads.clear()
+    past = client.get("/api/v1/cels?q=Invented&page=21").json()
+    assert past["items"] == [] and past["total"] == 1000 and past["pages"] == 20
+    assert len(reads) == 3
+    reads.clear()
     assert client.get("/api/v1/cels").status_code == 200
     assert len(reads) == 1
     reads.clear()
     assert 'href="/cel/9"' in client.get("/catalogue?q=rareword").text
     assert len(reads) == 3
+
+
+def test_web_detail_distinguishes_current_and_last_listed_prices(made):
+    client, _ = made
+    live = client.get("/cel/1").text
+    assert "Price now" in live and "Last listed price" not in live
+    assert "¥100,000 → ¥120,000" in live and "<summary>Earlier prices</summary>" in live
+    gone = client.get("/cel/2").text
+    assert "Last listed price" in gone and "Price now" not in gone
 
 
 def test_the_catalogue_pages_in_the_same_order_as_the_page(made):
