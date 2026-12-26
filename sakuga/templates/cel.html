@@ -7,6 +7,7 @@
 {{ fkp.page_head(c.title, level=1, sub=jp, crumbs=[(c.label, "/catalogue?franchise=" ~ (c.franchise | urlencode)), (c.code, "")]) }}
 {% set st = states[state(c.available)] %}
 <p>{{ fkp.badge(st.word, st.tone) }} {% if c.available %}on {{ c.sources | join(', ') }}{% else %}no longer for sale{% endif %}</p>
+<p><strong>{{ "Price now" if c.available else "Last listed price" }}</strong> {{ price(c) }}</p>
 {{ fkp.rating("/cel/" ~ c.id ~ "/vote", c.vote or "", thumbs=false, fields={"seen": c.vote_rev}) }}
 
 <section class="panel">
@@ -23,7 +24,6 @@
 <section class="panel">
   {{ fkp.panel_head("The cel") }}
   <div class="pad"><dl class="facts">
-    <dt>Price now</dt><dd>{{ price(c) }}</dd>
     <dt>First seen</dt><dd>{{ fkp.when(c.first_seen) }}</dd>
     <dt>On the market</dt><dd class="num">{{ c.on_market }}</dd>
     <dt>Kind</dt><dd>{{ c.kind_text }}</dd>
@@ -43,7 +43,13 @@
       <td class="r" data-label="Price">{% if x.yen %}<span class="num">{{ x.yen | yen }}</span> <small class="muted num">{{ x.yen | in_gbp(x.gbp) }}</small>{% else %}<span class="num">{{ x.gbp | gbp }}</span>{% endif %}</td>
       {% set st = states[state(x.active)] %}<td data-label="Status">{{ fkp.badge(st.word, st.tone) }}</td>
       <td data-label="Details"><small class="muted">{{ details(x) }} · seen {{ fkp.when(x.first_seen) }}{% if not x.active %} · gone {{ fkp.when(x.last_seen) }}{% endif %}</small>
-        {% if h | length > 1 %}<br><small class="muted num">{% for p in h %}{{ p.yen | yen }} ({{ p.yen | in_gbp }}){{ ' → ' if not loop.last }}{% endfor %}</small>{% endif %}</td>
+        {% if h | length > 1 %}
+        <div class="small num">{{ h[-2].yen | yen }} → {{ h[-1].yen | yen }} · {{ fkp.when(h[-1].seen) }}</div>
+        <details>
+          <summary>Earlier prices</summary>
+          {% for point in h[:-1] %}<div class="small num">{{ fkp.when(point.seen) }} · {{ point.yen | yen }} ({{ point.yen | in_gbp }})</div>{% endfor %}
+        </details>
+        {% endif %}</td>
       <td data-label="Link"><a class="btn" href="{{ x.url }}" rel="noopener noreferrer" target="_blank">Open on {{ site(x.source) }}</a></td>
     </tr>
     {% endfor %}

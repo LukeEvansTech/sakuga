@@ -193,6 +193,44 @@ def test_answers_match_their_fixtures(made, path, name):
     assert r.json() == fixture(name)
 
 
+def test_rare_note_and_second_page_use_batched_sightings(made, monkeypatch):
+    client, db = made
+    with db.tx() as conn:
+        conn.executemany(
+            "INSERT INTO cels (id,franchise,kind,title_en,notes,first_seen,last_seen)"
+            " VALUES (?, 'eva', 'cel', 'Invented', ?, ?, ?)",
+            [(i, "rareword" if i == 9 else "", NOW, NOW) for i in range(5, 1005)],
+        )
+        conn.executemany(
+            "INSERT INTO listings (id,source,cel_id,title,url,yen,franchise,kind,first_seen,last_seen)"
+            " VALUES (?, 'Yahoo', ?, 'Sample', 'https://shop.example/', 1000, 'eva', 'cel', ?, ?)",
+            [(f"y:{i}", i, NOW, NOW) for i in range(5, 1005)],
+        )
+    reads = []
+    original = db.all
+
+    def counted(sql, *args):
+        if "FROM listings l" in sql:
+            reads.append(sql)
+        return original(sql, *args)
+
+    monkeypatch.setattr(db, "all", counted)
+    rare = client.get("/api/v1/cels?q=rareword").json()
+    assert rare["total"] == 1 and rare["items"][0]["id"] == 9
+    assert len(reads) == 3
+    reads.clear()
+    broad = client.get("/api/v1/cels?q=Invented&page=2").json()
+    assert broad["total"] == 1000
+    assert [x["id"] for x in broad["items"]] == list(range(954, 904, -1))
+    assert len(reads) == 3
+    reads.clear()
+    assert client.get("/api/v1/cels").status_code == 200
+    assert len(reads) == 1
+    reads.clear()
+    assert 'href="/cel/9"' in client.get("/catalogue?q=rareword").text
+    assert len(reads) == 3
+
+
 def test_the_catalogue_pages_in_the_same_order_as_the_page(made):
     c, db = made
     for i in range(5, 60):
