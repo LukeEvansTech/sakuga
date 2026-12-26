@@ -273,6 +273,24 @@ def test_push_test_reports_each_device(app, monkeypatch, capsys, status, code):
     assert body["aps"]["alert"] == {"title": "Test alert", "body": "Sakuga can reach this phone."}
 
 
+def test_push_forget_removes_the_one_phone_that_matches(app, capsys):
+    _, db, _ = app()
+    twin, other = TOKEN[:8] + "ef" * 28, "cd" * 32
+    for token in (TOKEN, twin, other):
+        push.register(db, token, "production")
+
+    def left():
+        return {d["token"] for d in devices(db)}
+
+    for device in (TOKEN[:8], "ffff", ""):  # two phones, none, no characters
+        assert cli.main(["push-forget", device]) == 1
+        assert capsys.readouterr().out.startswith("failed: ")
+        assert left() == {TOKEN, twin, other}
+    assert cli.main(["push-forget", other[:8]]) == 0
+    assert capsys.readouterr().out.strip() == "removed"
+    assert left() == {TOKEN, twin}
+
+
 def test_the_cel_alert_fixture_is_what_a_cel_alert_sends(app, monkeypatch):
     s, db, client = app()
     pushover(monkeypatch)

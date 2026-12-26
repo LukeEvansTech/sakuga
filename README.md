@@ -41,6 +41,7 @@ uv venv -p 3.13 .venv && uv pip install -p .venv -r requirements.txt -r requirem
 SAKUGA_DATA=data .venv/bin/python -m sakuga sweep --no-notify
 SAKUGA_DATA=data .venv/bin/python -m sakuga digest   # send the digest now; stop the server first
 SAKUGA_DATA=data .venv/bin/python -m sakuga push-test  # one test alert to every registered phone
+SAKUGA_DATA=data .venv/bin/python -m sakuga push-forget a1b2c3d4  # remove the phone whose token starts with that
 SAKUGA_DATA=data .venv/bin/python -m sakuga serve   # :8080, sweeps 07:00 and 19:00, digest 08:00
 ```
 
@@ -71,6 +72,10 @@ Docker: `docker build -t sakuga .` then
 | `EBAY_CLIENT_SECRET`      | none            | eBay cert ID for that app.                                                 |
 | `SAKUGA_EBAY_MARKETPLACE` | `EBAY_GB`       | eBay marketplace searched; its currency must be pounds.                    |
 | `APNS_KEY_ID`             | none            | Apple push key ID. Set all four `APNS_*` settings for phone alerts.        |
+| `APNS_KEEP_DAYS`          | `90`            | Days a phone stays registered after it was last seen; `0` keeps all.       |
+
+A phone that has not opened the app for `APNS_KEEP_DAYS` days is dropped at the next send and registers
+again when it is opened. `push-forget` removes one phone by the start of its token, as `push-test` shows it.
 
 ## Pages
 
