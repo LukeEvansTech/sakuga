@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
+from collections.abc import Iterator, Sequence
 from typing import Annotated, Any
 
 from fastapi import Path as InPath
@@ -127,36 +129,49 @@ def yen_per_gbp(db: DB) -> float:
     return rates[len(rates) // 2] if rates else FALLBACK_RATE
 
 
+def _cards(db: DB, rows: Sequence) -> Iterator[dict]:
+    """Read sightings together. Yield in the catalogue's order with its search words ready."""
+    for start in range(0, len(rows), 500):
+        batch = rows[start : start + 500]
+        groups: dict[int, list[dict]] = {row["id"]: [] for row in batch}
+        for listing in db.all(
+            "SELECT l.* FROM listings l WHERE l.cel_id IN (SELECT value FROM json_each(?))"
+            f" AND l.ok = 1 ORDER BY l.cel_id, {BEST_FIRST}",  # nosec B608
+            json.dumps(list(groups)),
+        ):
+            groups[listing["cel_id"]].append(dict(listing))
+        for row in batch:
+            sightings = groups[row["id"]]
+            best = sightings[0] if sightings else {}
+            yield dict(
+                row,
+                listings=sightings,
+                best=best,
+                sources=sorted({x["source"] for x in sightings if x["active"]}),
+                label=FRANCHISES.get(row["franchise"], {}).get("label", row["franchise"]),
+                code=f"{CODES.get(best.get('source', ''), '–')}-{row['id']:04d}",
+                tile_kind=None if row["kind"] == "cel" else row["kind"],
+                gainax_word=GAINAX if row["gainax"] else None,
+            )
+
+
 def cel_view(db: DB, row) -> dict:
-    """A cel with what its card needs: best current listing, every source, days on the market."""
-    listings = [
-        dict(r)
-        for r in db.all(
-            f"SELECT * FROM listings l WHERE cel_id = ? AND ok = 1 ORDER BY {BEST_FIRST}",  # nosec B608
-            row["id"],
-        )
-    ]
-    live = [x for x in listings if x["active"]]
+    """A single cel, with the same sightings and ordering as the catalogue."""
+    return _display(next(_cards(db, [row])))
+
+
+def _display(c: dict) -> dict:
+    """Only format dates, durations and labels for cards that will be shown."""
+    live = [x for x in c["listings"] if x["active"]]
     running = [x for x in live if not ended(x["info"], x["ends"])]
-    best = listings[0] if listings else {}
-    c = dict(row)
-    c.update(
-        listings=listings,
-        best=best,
-        sources=sorted({x["source"] for x in live}),
-        days=days_between(row["first_seen"], None if row["available"] else row["last_seen"]),
-        label=FRANCHISES.get(row["franchise"], {}).get("label", row["franchise"]),
-        title=row["title_en"] or row["title_jp"],
-        code=f"{CODES.get(best.get('source', ''), '–')}-{row['id']:04d}",
-    )
+    c["days"] = days_between(c["first_seen"], None if c["available"] else c["last_seen"])
+    c["title"] = c["title_en"] or c["title_jp"]
     ends = min((x["ends"] for x in running if x["ends"]), default=None)
     c["ends_text"] = "end time passed" if live and not running else ends_words(ends)
     c.update(
-        tile_kind=None if row["kind"] == "cel" else row["kind"],  # a plain cel says nothing
-        gainax_word=GAINAX if row["gainax"] else None,
-        kind_text=row["kind"].capitalize() + (f", {GAINAX_KIND}" if row["gainax"] else ""),
+        kind_text=c["kind"].capitalize() + (f", {GAINAX_KIND}" if c["gainax"] else ""),
         on_market=" · ".join(
-            p for p in (pages.count(c["days"], "day"), row["available"] and c["ends_text"]) if p
+            p for p in (pages.count(c["days"], "day"), c["available"] and c["ends_text"]) if p
         ),
     )
     return c
@@ -231,8 +246,25 @@ def catalogue_rows(db: DB, f: dict, limit: int = -1, offset: int = 0) -> list:
 
 def catalogue_cels(db: DB, f: dict, q: str = "") -> list[dict]:
     """The catalogue's cards for filter ``f`` whose words hold every word of ``q``."""
-    cels = (cel_view(db, r) for r in catalogue_rows(db, f))
-    return [c for c in cels if matches(q, cel_words(c))]
+    return catalogue_page(db, f, q)[0]
+
+
+def catalogue_page(
+    db: DB, f: dict, q: str, limit: int = -1, offset: int = 0
+) -> tuple[list[dict], int]:
+    """A whole web catalogue or a phone page. Count every match, even beyond the page."""
+    if not q.strip():
+        rows = catalogue_rows(db, f, limit, offset)
+        total = len(rows) if limit == -1 else catalogue_count(db, f)
+        return [_display(c) for c in _cards(db, rows)], total
+    shown: list[dict] = []
+    total = 0
+    for card in _cards(db, catalogue_rows(db, f)):
+        if matches(q, cel_words(card)):
+            if total >= offset and (limit == -1 or len(shown) < limit):
+                shown.append(_display(card))
+            total += 1
+    return shown, total
 
 
 def catalogue_count(db: DB, f: dict) -> int:
@@ -252,18 +284,17 @@ def franchise_counts(db: DB) -> dict[str, int]:
 
 def today_view(db: DB) -> dict:
     """What Today shows: cels new since the digest, the last digest and what it carried."""
-    fresh = [cel_view(db, r) for r in alerts.new_since_digest(db) if r["vote"] != "bad"]
+    new = [r for r in alerts.new_since_digest(db) if r["vote"] != "bad"]
+    fresh = [_display(c) for c in _cards(db, new)]
     last = db.one("SELECT * FROM digests ORDER BY id DESC LIMIT 1")
     sent = []
     if last:
-        sent = [
-            cel_view(db, r)
-            for r in db.all(
-                "SELECT * FROM cels WHERE digest_id = ? AND rejected = 0"
-                f" AND {votes.NOT_BAD} ORDER BY first_seen DESC",
-                last["id"],
-            )
-        ]
+        rows = db.all(
+            "SELECT * FROM cels WHERE digest_id = ? AND rejected = 0"
+            f" AND {votes.NOT_BAD} ORDER BY first_seen DESC",
+            last["id"],
+        )
+        sent = [_display(c) for c in _cards(db, rows)]
     total = db.one(
         f"SELECT COUNT(*) n FROM cels WHERE available = 1 AND rejected = 0 AND {votes.NOT_BAD}"
     )
@@ -290,7 +321,7 @@ def edition_view(db: DB, key: str, timezone: str) -> dict | None:
     return {
         "title": f"Digest of {pages.local(edition.created, timezone)}",
         "notice": notice,
-        "cels": [cel_view(db, row) for row in edition.rows],
+        "cels": [_display(c) for c in _cards(db, edition.rows)],
     }
 
 

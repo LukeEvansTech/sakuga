@@ -142,14 +142,7 @@ def mount(  # pylint: disable=too-many-locals
         f = read_filters(request)
         page = api.page_number(request)
         start = (page - 1) * api.PER_PAGE
-        if q.strip():
-            found = views.catalogue_cels(db, f, q)
-            shown, total = found[start : start + api.PER_PAGE], len(found)
-        else:
-            shown = [
-                views.cel_view(db, r) for r in views.catalogue_rows(db, f, api.PER_PAGE, start)
-            ]
-            total = views.catalogue_count(db, f)
+        shown, total = views.catalogue_page(db, f, q, api.PER_PAGE, start)
         items = [card(c) for c in shown]
         # the count as the page's heading says it, so the phone words no number
         return api.paged(items, page, total) | {"summary": pages.count(total, "cel", sep=True)}
