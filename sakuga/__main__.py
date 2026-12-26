@@ -4,6 +4,7 @@ python -m sakuga serve                  # web UI on :8080 plus the scheduled swe
 python -m sakuga sweep [--no-notify]    # one sweep now
 python -m sakuga digest [--no-notify]   # send the daily digest now
 python -m sakuga push-test              # one test alert to every registered phone
+python -m sakuga push-forget DEVICE     # remove one phone, by the characters push-test shows
 python -m sakuga pictures [--max N] [--dry-run]  # write the 1600px copy of stored photos that lack one
 """
 
@@ -24,6 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("serve")
     sub.add_parser("push-test")
+    sub.add_parser("push-forget").add_argument("device")
     for name in ("sweep", "digest"):
         p = sub.add_parser(name)
         p.add_argument("--no-notify", action="store_true")
@@ -54,6 +56,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if r in ("sent", "off", "nothing new") else 1
     if a.cmd == "push-test":
         return push_test(db, s)
+    if a.cmd == "push-forget":
+        said = push.forget_device(db, a.device)
+        print(said)
+        return 0 if said == "removed" else 1
     if a.cmd == "pictures":
         counts = images.backfill(db, s.img_dir, a.max, a.dry_run)
         print(", ".join(f"{k}: {v}" for k, v in counts.items()))
