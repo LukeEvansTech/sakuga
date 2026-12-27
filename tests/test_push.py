@@ -261,6 +261,23 @@ def test_push_test_with_no_devices(app, capsys):
     assert capsys.readouterr().out.strip() == "No devices registered."
 
 
+def test_push_test_when_every_device_has_expired(app, monkeypatch, capsys):
+    monkeypatch.setenv("APNS_KEEP_DAYS", "90")
+    _, db, _ = app()
+    push.register(db, TOKEN, "production", now=0)
+    apple = apple_answers(monkeypatch)
+    assert cli.main(["push-test"]) == 0
+    assert capsys.readouterr().out.strip() == "No devices registered."
+    assert not apple.requests and not push.phones(db)
+
+
+def test_an_unsent_test_with_a_current_device_fails(app, monkeypatch):
+    _, db, _ = app()
+    push.register(db, TOKEN, "production")
+    monkeypatch.setattr(push, "test", lambda *_: [])
+    assert cli.main(["push-test"]) == 1
+
+
 @pytest.mark.parametrize("status,code", [(200, 0), (403, 1)])
 def test_push_test_reports_each_device(app, monkeypatch, capsys, status, code):
     _, db, _ = app()
