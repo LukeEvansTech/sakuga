@@ -48,7 +48,7 @@ def test_pages_render(env):
     nowhere = c.get("/no-such-page", headers=browser)
     assert nowhere.status_code == 404 and "Page not found" in nowhere.text
     nodigest = c.get("/digest/last", headers=browser)
-    assert nodigest.status_code == 404 and "No digest email sent yet." in nodigest.text
+    assert nodigest.status_code == 404 and "No digest web copy available yet." in nodigest.text
     assert 'href="/runs"' in nodigest.text and "Open Runs" in nodigest.text
     api_miss = c.get("/api/v1/cels/99", headers=browser)
     assert api_miss.status_code == 404 and api_miss.json() == {"error": "No such cel."}

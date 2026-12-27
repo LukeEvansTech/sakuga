@@ -298,7 +298,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
     def digest_last():
         html = db.get(mail.LAST_HTML, "")
         if not html:
-            raise pages.not_found("No digest email sent yet", "Open Runs", "/runs")
+            raise pages.not_found("No digest web copy available yet", "Open Runs", "/runs")
         return HTMLResponse(html)
 
     @app.get("/digest/{key}", response_class=HTMLResponse)
