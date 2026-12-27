@@ -53,6 +53,29 @@ def test_a_listing_left_out_of_a_quiet_read_stays_quiet(env, monkeypatch):
     assert db.get(sweep.QUIET_HELD, None) == []
 
 
+@pytest.mark.parametrize("same_sweep", [True, False])
+@pytest.mark.parametrize("retry", [False, True])
+def test_a_first_read_keeps_its_photo_after_a_failed_insert(env, monkeypatch, same_sweep, retry):
+    s, db = env
+    llm = LLM("", "", "claude")
+    first = _two_new()[0]
+    relist = Raw("yahoo:again", "Yahoo", first.title, first.url, yen=first.yen)
+    photo = "0f" * 8
+    monkeypatch.setattr(sweep.images, "download_main", lambda *_: ("photo.jpg", photo))
+    monkeypatch.setattr(sweep, "json_text", _fails_once(sweep.json_text))
+    raws = [first, relist] if same_sweep else [first]
+    if retry:
+        db.put(sweep.QUIET_HELD, [[first.id, ""]])
+    quiet = set() if retry else {"Mercari"}
+    got = sweep.ingest(db, s, llm, raws, 200.0, False, quiet=quiet)
+    assert got["lost"] == {first.id} and not got["new_cels"]
+    assert dict(db.get(sweep.QUIET_HELD, []))[first.id] == photo
+    if not same_sweep:
+        got = sweep.ingest(db, s, llm, [relist], 200.0, False)
+        assert not got["new_cels"]
+    assert db.one("SELECT baseline FROM cels WHERE franchise = 'pokemon'")["baseline"] == 1
+
+
 def test_backfill_goes_on_after_a_listing_that_cannot_be_stored(env, monkeypatch):
     s, db = env
     db.run("UPDATE listings SET image = 'a.jpg'")

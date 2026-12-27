@@ -193,16 +193,28 @@ def _gone_since() -> str:
     return t.strftime("%Y-%m-%d %H:%M:%S")
 
 
-def prune_large(db, img_dir: Path) -> int:
+def prune_large(db, img_dir: Path, lost: set[str] | None = None) -> int:
     """Delete the `-l` copy of every photo no kept listing shows: the cel is no longer for sale and
     was last seen GONE_DAYS ago. The 640px copy stays, as grouping, the LLM and the pages read it.
     """
     keep: set[str] = set()
+    unreadable: set[str] = set()
     for r in db.all(
-        f"SELECT image, photos FROM listings l WHERE {KEPT}", _gone_since()
+        f"SELECT id, image, photos FROM listings l WHERE {KEPT}", _gone_since()
     ):  # nosec B608
         keep.add(r["image"])
-        keep.update(json.loads(r["photos"] or "[]"))
+        try:
+            photos = json.loads(r["photos"] or "[]")
+            if not isinstance(photos, list) or not all(isinstance(p, str) for p in photos):
+                raise ValueError("expected photo names")
+            keep.update(photos)
+        except (ValueError, TypeError, RecursionError):
+            log.warning("listing %s: could not read the photo list", r["id"])
+            unreadable.add(r["id"])
+    if unreadable:  # Until every name is known, any large copy may still be needed.
+        if lost is not None:
+            lost.update(unreadable)
+        return 0
     gone = [p for p in img_dir.glob("*-l.jpg") if p.name.replace("-l.jpg", ".jpg") not in keep]
     for p in gone:
         p.unlink(missing_ok=True)

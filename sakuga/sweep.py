@@ -353,9 +353,12 @@ def ingest(
             or raw.source in quiet
             or c["franchise"] in quiet_franchises
             or c["franchise"] in pending.get(raw.id, [])
+            or held.get(raw.id) == ""  # A quiet listing still waiting for its first photo.
         ):
             first_read.add(raw.id)
         image, ph = images.download_main(raw, s.img_dir)
+        if raw.id in first_read and ph:
+            deferred[raw.id] = ph  # keep until the listing and cel commit together
         more, settled = _download_more(raw, s.img_dir)
         verdict = llm.classify(
             raw.title,
@@ -463,6 +466,7 @@ def ingest(
                     "INSERT OR IGNORE INTO prices (listing_id, seen, yen) VALUES (?,?,?)",
                     (raw.id, t, yen),
                 )
+        deferred.pop(raw.id, None)
         if k.ok:
             kept.add(raw.id)
         if added and cel_id and not still:
@@ -484,7 +488,8 @@ def ingest(
         if raw.id in lost:
             seen.add(raw.id)  # it is on its site: not retired
             if raw.id in first_read:  # stored on a later sweep, it is still not news
-                deferred.setdefault(raw.id, held.get(raw.id, ""))
+                if ph := deferred.setdefault(raw.id, held.get(raw.id, "")):
+                    held_ph.append(ph)
     # Held until stored (seen and not deferred again), then forgotten.
     stored = seen - set(deferred) - lost
     still_held = {i: h for i, h in held.items() if i not in stored} | deferred
@@ -684,7 +689,7 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
         # A source not searched at all (eBay without keys) proves nothing about its listings.
         unsearched = set(ALL_SOURCES) - families
         retire(db, got["seen"], failed | unsearched, partial, checked)
-        if pruned := images.prune_large(db, s.img_dir):
+        if pruned := images.prune_large(db, s.img_dir, lost=got["lost"]):
             log.info("deleted the large copy of %d photos of cels long gone", pruned)
         alerts = instant(db, s) if notify_on else []
         if baseline and read_ok:

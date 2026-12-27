@@ -341,3 +341,28 @@ def test_a_sweep_that_read_nothing_says_so_once(env, monkeypatch):
     assert run(notify_on=False) == ("success", 0)  # a good sweep clears it, quiet or not
     works = False
     assert run() == ("failed", 1)
+
+
+def test_an_unreadable_photo_list_defers_cleanup_and_allows_alerts(env, monkeypatch):
+    s, db = env
+    db.run("UPDATE listings SET image = 'a.jpg', photos = '[' WHERE id = 'yahoo:a1'")
+    pending = s.img_dir / "pending-l.jpg"
+    pending.touch()
+    alerts = []
+
+    def collect(_s, db, run_id, _check=None):
+        runs.source(db, run_id, "shop", count=1)
+        return [], set(), set(), {}
+
+    def instant(db, _s):
+        alerts.append(db.one("SELECT id FROM listings WHERE id = 'yahoo:a2'")["id"])
+        return []
+
+    monkeypatch.setattr(sweep, "collect", collect)
+    monkeypatch.setattr(sweep, "instant", instant)
+    rid = sweep.run(db, s, llm=LLM("", "", "claude"))
+    assert db.one("SELECT status FROM runs WHERE id = ?", rid)["status"] == "partial"
+    assert alerts == ["yahoo:a2"] and pending.exists()
+    db.run("UPDATE listings SET photos = '[]' WHERE id = 'yahoo:a1'")
+    assert sweep.images.prune_large(db, s.img_dir) == 1
+    assert not pending.exists()
