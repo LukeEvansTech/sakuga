@@ -114,7 +114,11 @@ def collect(
 
 def yen_per_gbp(raws: list[Raw], old: float | None) -> float | None:
     """Buyee prints both currencies on every card; their median ratio is the day's rate."""
-    r = sorted(x.yen / x.gbp for x in raws if x.source == "Yahoo" and x.yen and x.gbp)
+    r = sorted(
+        x.yen / x.gbp
+        for x in raws
+        if not x.photo_check_failed and x.source == "Yahoo" and x.yen and x.gbp
+    )
     return r[len(r) // 2] if r else old
 
 
@@ -142,6 +146,7 @@ def _same_fn(db: DB, llm: LLM, img_dir: Path, listing_id: str, image: str):
 # The sources of the first release: a catalogue baselined before baselined_sources existed had read them.
 FIRST_SOURCES = ("Yahoo", "Mercari", "Mandarake", "Mandarake auction")
 QUIET_HELD = "quiet_held"  # kv: hinted listings first seen on a quiet read, not yet stored
+QUIET_PENDING = "quiet_pending"  # Franchises on their first read at photo check time.
 MAX_HELD = 2000
 QUIET_READS = "quiet_reads"  # kv: searches read whole since a franchise was added
 MANDARAKE_JOBS = {"mandarake-shop", "mandarake-auction"}
@@ -160,42 +165,49 @@ def gather_photos(page, db: DB, raws: list[Raw]) -> None:
     # (last tried, listing): new ones first, then the longest waiting
     todo: list[tuple[str, Raw]] = []
     done: set[str] = set()
+    lost: set[str] = set()
     for raw in raws:
         raw.photos = raw.photos if raw.source == "eBay" else None
         if raw.id in done:
             continue
         done.add(raw.id)
-        old = db.one("SELECT ok, photos_done, photos_tried FROM listings WHERE id = ?", raw.id)
-        if old:
-            if old["ok"] and not old["photos_done"]:
-                todo.append((old["photos_tried"] or "0", raw))
-        elif (
-            c := filters.classify(
-                raw.title,
-                raw.extra,
-                raw.yen,
-                raw.cel_category,
-                raw.auction,
-                raw.lang == "en",
-                raw.hint,
-            )
-        ) and (c["franchise"] in filters.GHIBLI or not c["hinted"]):
-            # A Ghibli edition's certificate is a later photo, so those come before its verdict.
-            # Any other hinted one waits for its verdict on the main photo; once stored it joins the queue,
-            # so an unanswered one never holds the page budget sweep after sweep.
-            todo.append(("", raw))
+        with one_listing(raw.id, lost):
+            old = db.one("SELECT ok, photos_done, photos_tried FROM listings WHERE id = ?", raw.id)
+            if old:
+                if old["ok"] and not old["photos_done"]:
+                    todo.append((old["photos_tried"] or "0", raw))
+            elif (
+                c := filters.classify(
+                    raw.title,
+                    raw.extra,
+                    raw.yen,
+                    raw.cel_category,
+                    raw.auction,
+                    raw.lang == "en",
+                    raw.hint,
+                )
+            ) and (c["franchise"] in filters.GHIBLI or not c["hinted"]):
+                # A Ghibli edition's certificate is a later photo, so those come before its verdict.
+                # Other hinted listings join the queue after a verdict on the main photo,
+                # so an unanswered one never holds the page budget sweep after sweep.
+                todo.append(("", raw))
     pages = 0
     for _, raw in sorted(todo, key=lambda x: x[0]):
         if raw.source in ("Yahoo", "Mandarake auction"):
             if pages >= MAX_PHOTO_PAGES:
                 continue
             pages += 1
-            db.run("UPDATE listings SET photos_tried = ? WHERE id = ?", now(), raw.id)
+            with one_listing(raw.id, lost):
+                db.run("UPDATE listings SET photos_tried = ? WHERE id = ?", now(), raw.id)
+            if raw.id in lost:
+                continue
         try:
             raw.photos = more_photos(page, raw)
         except Exception as e:  # pylint: disable=broad-exception-caught
             log.warning("photos for %s: %s", raw.id, type(e).__name__)
             raw.photos = None
+    for raw in raws:  # a listing can occur in several searches
+        raw.photo_check_failed = raw.id in lost
 
 
 def _download_more(raw: Raw, img_dir: Path) -> tuple[list[str], bool]:
@@ -249,6 +261,7 @@ def ingest(
     # Deferred on an earlier quiet read, by id and by photo (a relist under a new id).
     held: dict[str, str] = dict(db.get(QUIET_HELD, []))
     held_ph = [h for h in held.values() if h]
+    pending: dict[str, list[str]] = dict(db.get(QUIET_PENDING, []))
 
     def store(raw: Raw) -> None:
         yen = raw.yen or (round(raw.gbp * rate) if raw.gbp and rate else None)
@@ -335,7 +348,12 @@ def ingest(
         if not c:
             return
         seen.add(raw.id)
-        if baseline or raw.source in quiet or c["franchise"] in quiet_franchises:
+        if (
+            baseline
+            or raw.source in quiet
+            or c["franchise"] in quiet_franchises
+            or c["franchise"] in pending.get(raw.id, [])
+        ):
             first_read.add(raw.id)
         image, ph = images.download_main(raw, s.img_dir)
         more, settled = _download_more(raw, s.img_dir)
@@ -352,13 +370,7 @@ def ingest(
         if not sure or c["hinted"] and (verdict is None or not image):  # a certificate may come
             # Only the LLM, with the photo, can confirm a category's franchise: stored once it has.
             # Seen on a quiet read, it stays quiet when it is stored later.
-            if (
-                baseline
-                or raw.source in quiet
-                or c["franchise"] in quiet_franchises
-                or raw.id in held
-                or _held_photo(held_ph, ph)
-            ):
+            if raw.id in first_read or raw.id in held or _held_photo(held_ph, ph):
                 deferred[raw.id] = ph or held.get(raw.id, "")  # a failed retry keeps the photo
                 if ph:
                     held_ph.append(ph)  # a later listing this sweep may show it too
@@ -374,13 +386,7 @@ def ingest(
             cel_id = catalog.group(
                 ph, c["franchise"], cands, _same_fn(db, llm, s.img_dir, raw.id, image), raw.title
             )
-            still = (
-                baseline
-                or raw.source in quiet
-                or c["franchise"] in quiet_franchises
-                or raw.id in held
-                or _held_photo(held_ph, ph)
-            )
+            still = raw.id in first_read or raw.id in held or _held_photo(held_ph, ph)
         added = k.ok and cel_id is None
         # One transaction: a listing and its cel are stored together or not at all.
         with db.tx() as con:
@@ -465,8 +471,16 @@ def ingest(
     for raw in raws:
         if raw.id in seen:
             continue
-        with one_listing(raw.id, lost):
-            store(raw)
+        if raw.photo_check_failed:
+            lost.add(raw.id)
+            if baseline or raw.source in quiet:
+                first_read.add(raw.id)
+            elif quiet_franchises:
+                # Match the franchise once the title and category have been read together.
+                pending[raw.id] = sorted(quiet_franchises.union(pending.get(raw.id, [])))
+        else:
+            with one_listing(raw.id, lost):
+                store(raw)
         if raw.id in lost:
             seen.add(raw.id)  # it is on its site: not retired
             if raw.id in first_read:  # stored on a later sweep, it is still not news
@@ -475,6 +489,9 @@ def ingest(
     stored = seen - set(deferred) - lost
     still_held = {i: h for i, h in held.items() if i not in stored} | deferred
     db.put(QUIET_HELD, sorted(still_held.items())[-MAX_HELD:])
+    if pending:
+        waiting = [(i, keys) for i, keys in pending.items() if i not in seen or i in lost]
+        db.put(QUIET_PENDING, sorted(waiting)[-MAX_HELD:])
     return {"seen": seen, "kept": len(kept), "new_cels": new_cels, "lost": lost}
 
 

@@ -195,6 +195,17 @@ def test_migration_marks_what_pushover_announced(tmp_path):
     assert db.one("SELECT mailed FROM cels WHERE id = 1")["mailed"] is None  # can still regroup
 
 
+def test_an_upgrade_leaves_an_older_web_copy_out(mailed):  # pylint: disable=redefined-outer-name
+    s, db = mailed
+    db.put("mail_last_html", "<p>Earlier edition</p>")
+    db.put(mail.LAST_RESULT, "sent")
+    c = TestClient(create_app(s, db), base_url=s.common.public_url)
+    response = c.get("/digest/last")
+    assert response.status_code == 404 and "Earlier edition" not in response.text
+    assert 'href="/digest/last"' not in c.get("/runs").text
+    assert db.get(mail.LAST_RESULT, "") == "sent" and not FakeSMTP.sent
+
+
 def test_web_copy(mailed):  # pylint: disable=redefined-outer-name
     s, db = mailed
     # The host check is on: the public URL is set for the mail's links.

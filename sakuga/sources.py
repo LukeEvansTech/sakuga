@@ -80,6 +80,7 @@ class Raw:
     full: str = ""  # the main photo's full size, where the item page alone names it
     hint: str = ""  # the franchise of the Yahoo category it was found in
     meta: dict = field(default_factory=dict)
+    photo_check_failed: bool = field(default=False, compare=False)
 
 
 def _load(page, url: str, wait_sel: str, settle: int = 2500, required: bool = True) -> None:

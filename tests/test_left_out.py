@@ -1,6 +1,7 @@
 """A listing that cannot be stored is left out, and the rest of the sweep goes on."""
 
 import sqlite3
+from unittest.mock import MagicMock
 
 import pytest
 from sakuga import sweep
@@ -73,3 +74,49 @@ def test_a_database_that_cannot_be_written_ends_the_sweep(env, monkeypatch):
     monkeypatch.setattr(sweep, "json_text", full)
     with pytest.raises(sqlite3.OperationalError):
         sweep.ingest(db, s, LLM("", "", "claude"), _two_new(), 200.0, False)
+
+
+def test_photo_checks_leave_out_only_the_listing_that_failed(env, monkeypatch):
+    s, db = env
+    first, second = _two_new()
+    jobs = [("shop", "Mercari", lambda _: [first, second])]
+    monkeypatch.setattr("playwright.sync_api.sync_playwright", MagicMock())
+    monkeypatch.setattr(sweep, "search_jobs", lambda *_: jobs)
+    monkeypatch.setattr(sweep, "to_check", lambda _: [])
+    monkeypatch.setattr(sweep.filters, "classify", _fails_once(sweep.filters.classify))
+    alert = MagicMock(return_value=[])
+    monkeypatch.setattr(sweep, "instant", alert)
+    rid = sweep.run(db, s, llm=LLM("", "", "claude"))
+    assert db.one("SELECT status FROM runs WHERE id = ?", rid)["status"] == "partial"
+    assert not db.one("SELECT id FROM listings WHERE id = ?", first.id)
+    assert db.one("SELECT id FROM listings WHERE id = ?", second.id)
+    assert first.id in dict(db.get(sweep.QUIET_HELD, []))
+    alert.assert_called_once_with(db, s)
+
+
+def test_photo_checks_still_report_a_database_outage(env, monkeypatch):
+    _, db = env
+
+    def offline(*_):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(db, "one", offline)
+    with pytest.raises(sqlite3.OperationalError):
+        sweep.gather_photos(None, db, _two_new())
+
+
+@pytest.mark.parametrize(("franchise", "baseline"), [("pokemon", True), ("fma", False)])
+def test_a_photo_retry_observes_the_first_read(env, monkeypatch, franchise, baseline):
+    s, db = env
+    llm = LLM("", "", "claude")
+    raw = _two_new()[0]
+    monkeypatch.setattr(sweep.filters, "classify", _fails_once(sweep.filters.classify))
+    sweep.gather_photos(None, db, [raw])
+    got = sweep.ingest(db, s, llm, [raw], 200.0, False, quiet_franchises={franchise})
+    assert got["lost"] == {raw.id}
+
+    sweep.gather_photos(None, db, [raw])
+    got = sweep.ingest(db, s, llm, [raw], 200.0, False)
+    assert not got["lost"] and bool(got["new_cels"]) != baseline
+    assert db.one("SELECT baseline FROM cels WHERE franchise = 'pokemon'")["baseline"] == baseline
+    assert db.get(sweep.QUIET_PENDING, []) == []

@@ -26,7 +26,7 @@ from .filters import FRANCHISES
 
 log = logging.getLogger(__name__)
 
-LAST_HTML = "mail_last_html"  # kv: the last sent email, with web photo links
+LAST_HTML = "mail_last_html_v2"  # Only web copies rendered with the current link rules.
 LAST_RESULT = "mail_last_result"
 MAX_PHOTOS = 60  # photos per email; later cels are listed without one
 # px, longest side: twice the 558 the email draws, for a phone's screen, then less on a busy day.
