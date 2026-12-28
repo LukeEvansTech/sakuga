@@ -20,7 +20,7 @@ from fastapi.templating import Jinja2Templates
 from fieldkit import design, guard
 from fieldkit import images as fkimages
 from fieldkit import mail as fkmail
-from fieldkit import metrics, pages, runs, scheduler
+from fieldkit import metrics, pages, people, runs, scheduler
 
 from . import alerts, catalog, mail, phone, sweep, views, votes
 from .config import Settings
@@ -34,6 +34,7 @@ TABS = [
     ("catalogue", "Catalogue", "/catalogue"),
     ("runs", "Runs", "/runs"),
     ("notifications", "Notifications", "/notifications"),
+    ("settings", "Settings", "/settings"),
 ]
 
 
@@ -269,7 +270,8 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
                 "SELECT COALESCE(SUM(llm_cost),0) c, COALESCE(SUM(llm_calls),0) n FROM runs"
                 " WHERE started >= datetime('now','-30 days')"
             ),
-            "mail_on": s.common.mail_on,
+            "mail_on": people.ready(s.common),
+            "opted_in": people.addressed(db, s.common).mail_on,
             **views.mail_result(db.get(mail.LAST_RESULT, "")),
             "mail_sent": bool(db.get(mail.LAST_HTML, "")),
             "next_digest": next_time(s.digest_schedule),
@@ -288,6 +290,8 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
     )
     pages.run_now(app, start=start)
     pages.notifications_page(app, tpl, db=db, context=lambda _r: {"nav": "notifications"})
+    # The owner of SAKUGA_DIGEST_TO starts opted in to the email, anybody else opted out.
+    people.mount(app, tpl, db=db, common=s.common, context=lambda _r: {"nav": "settings"})
 
     @app.get("/log", include_in_schema=False)
     def old_log(request: Request):
