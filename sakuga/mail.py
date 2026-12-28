@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+from dataclasses import replace
 from pathlib import Path
 
 from fieldkit import design, editions
 from fieldkit import mail as fkmail
-from fieldkit import notify
+from fieldkit import notify, people
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, select_autoescape
 
 from . import images, votes
@@ -191,6 +192,7 @@ def send(s: Settings, g: dict) -> str:
 def run(db: DB, s: Settings) -> tuple[str, list[int]]:
     """Gather, send, and mark what it carried only when the email went. Off when unconfigured.
     Returns the result and the ids of the cels the email delivered."""
+    s = replace(s, common=people.addressed(db, s.common))  # whoever opted in, as of now
     if not s.common.mail_on:
         return "off", []
     from zoneinfo import ZoneInfo  # pylint: disable=import-outside-toplevel

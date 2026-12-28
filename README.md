@@ -63,7 +63,7 @@ Docker: `docker build -t sakuga .` then
 | `SAKUGA_SMTP_HOST`        | none            | SMTP relay for the daily email (STARTTLS when offered). Empty: no email.   |
 | `SAKUGA_SMTP_PORT`        | `25`            | Port on that relay.                                                        |
 | `SAKUGA_MAIL_FROM`        | none            | Sender address of the daily email.                                         |
-| `SAKUGA_DIGEST_TO`        | none            | Recipient of the daily email; it also needs `SAKUGA_PUBLIC_URL`.           |
+| `SAKUGA_DIGEST_TO`        | none            | First recipient of the daily email, which also needs `SAKUGA_PUBLIC_URL`.  |
 | `SAKUGA_LLM_URL`          | none            | OpenAI-compatible endpoint. Empty: regular expression filter only, no LLM. |
 | `SAKUGA_LLM_KEY`          | none            | Bearer key for that endpoint.                                              |
 | `SAKUGA_LLM_MODEL`        | `claude`        | Model name; it must accept images.                                         |
@@ -73,6 +73,12 @@ Docker: `docker build -t sakuga .` then
 | `SAKUGA_EBAY_MARKETPLACE` | `EBAY_GB`       | eBay marketplace searched; its currency must be pounds.                    |
 | `APNS_KEY_ID`             | none            | Apple push key ID. Set all four `APNS_*` settings for phone alerts.        |
 | `APNS_KEEP_DAYS`          | `90`            | Days a phone stays registered after it was last seen; `0` keeps all.       |
+
+Each person turns the daily email on or off with "Opt in to newsletter" on the Settings page, here or in the
+phone app. It goes to the address they sign in with. The gateway must send their account in
+`X-Signed-In-Account` and that address in `X-Signed-In-Email`, and drop any copy the caller sent.
+The owner of `SAKUGA_DIGEST_TO` starts with it on, and anybody else with it off.
+With that setting empty, the email goes only to people who opted in.
 
 A phone that has not opened the app for `APNS_KEEP_DAYS` days is dropped at the next send and registers
 again when it is opened. `push-forget` removes one phone by the start of its token, as `push-test` shows it.
