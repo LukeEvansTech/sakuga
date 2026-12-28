@@ -290,8 +290,14 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
     )
     pages.run_now(app, start=start)
     pages.notifications_page(app, tpl, db=db, context=lambda _r: {"nav": "notifications"})
-    # The owner of SAKUGA_DIGEST_TO starts opted in to the email, anybody else opted out.
-    people.mount(app, tpl, db=db, common=s.common, context=lambda _r: {"nav": "settings"})
+    people.mount(
+        app,
+        tpl,
+        db=db,
+        common=s.common,
+        default=True,  # everybody gets the mail until they turn it off
+        context=lambda _r: {"nav": "settings"},
+    )
 
     @app.get("/log", include_in_schema=False)
     def old_log(request: Request):
