@@ -348,7 +348,16 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
     )
 
     if start_scheduler:
-        scheduler.start(s.schedule, s.common.timezone, lambda: sweep.run(db, s), "sweep")
+        # Waits for a sweep someone started by hand, instead of losing the scheduled one.
+        # Giving up is a failed sweep like any other: one alert, then none until a sweep works.
+        scheduler.start(
+            s.schedule,
+            s.common.timezone,
+            lambda: runs.scheduled(
+                db, s.common, s.schedule, lambda t: sweep.run(db, s, t) is not False
+            ),
+            "sweep",
+        )
         scheduler.start(
             s.digest_schedule, s.common.timezone, lambda: alerts.digest(db, s), "digest"
         )
