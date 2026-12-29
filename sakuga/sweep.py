@@ -55,7 +55,8 @@ def collect(
     s: Settings, db: DB, run_id: int, check: list[str] | None = None
 ) -> tuple[list[Raw], set[str], set[str], dict[str, bool | None]]:
     """Every listing from every search; the families with a failed search and with a partial read
-    (neither is retired on absence); and, for each Mercari URL in check, whether it is for sale."""
+    (neither is retired on absence); and, for each Mercari URL in check, whether it is for sale
+    (none when a Mercari search failed)."""
     from playwright.sync_api import sync_playwright  # pylint: disable=import-outside-toplevel
 
     raws: list[Raw] = []
@@ -102,7 +103,9 @@ def collect(
                 )
             log.info("sweep %d: %d eBay calls", run_id, client.calls)
             gather_photos(page, db, raws)
-            for url in check or []:
+            # retire() leaves a site with a failed search alone, so its page checks would be thrown
+            # away, and the same pages would head the queue again next sweep.
+            for url in (check or []) if "Mercari" not in failed else []:
                 try:
                     checked[url] = mercari_available(page, url)
                 except Exception:  # pylint: disable=broad-exception-caught
