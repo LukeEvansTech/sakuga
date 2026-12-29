@@ -643,11 +643,13 @@ def retire(
 def run(
     db: DB, s: Settings, trigger: str = "schedule", notify_on: bool = True, llm: LLM | None = None
 ) -> int:
-    """One sweep. Returns the run id, or 0 when another sweep is already running."""
+    """One sweep. Returns the run id, 0 when it crashed before it had one, or exactly False when
+    another sweep is already running."""
     with runs.only(db) as mine:  # a file lock: holds against a command run by hand too
         if not mine:
-            log.info("sweep already running; skipped")
-            return 0
+            if trigger != "schedule":  # that one asks every few seconds, and logs if it gives up
+                log.info("sweep already running; skipped")
+            return False
         return _sweep(db, s, trigger, notify_on, llm)
 
 
