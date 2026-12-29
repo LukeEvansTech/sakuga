@@ -135,16 +135,19 @@ def test_bad_cron_stops_the_app_at_start(env):
 def test_digest_marks_cels_only_after_send(env, monkeypatch):
     s, db = env
     s = dataclasses.replace(
-        s, common=dataclasses.replace(s.common, apprise_urls="json://localhost")
+        s,
+        common=dataclasses.replace(
+            s.common, apprise_urls="json://localhost", public_url="https://sakuga.example.invalid"
+        ),
     )
-    monkeypatch.setattr(notify, "send", lambda *a, **k: "failed: down")
-    assert alerts.digest(db, s).startswith("failed")
+    monkeypatch.setattr(notify, "channel_result", lambda *a: "failed")
+    assert alerts.digest(db, s) == "failed"
     assert len(alerts.pending(db)) == 2
     sent = []
     monkeypatch.setattr(
         notify,
-        "send",
-        lambda u, title, body, link, lt, pr, **kw: sent.append((title, link)) or "sent",
+        "channel_result",
+        lambda u, title, body, link, lt, pr: sent.append((title, link)) or "sent",
     )
     assert alerts.digest(db, s) == "sent"
     assert sent[0][0].startswith("New cels: ") and sent[0][1].endswith("/today")

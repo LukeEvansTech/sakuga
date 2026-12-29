@@ -23,8 +23,9 @@ how to run it; this file holds what the code does not say.
   listing ID. Never alert per listing.
 - **Mark an alert sent only after the send succeeded.** `instant_sent`, `digest_id` and `mailed` are
   written after delivery succeeds, and only on the cels it carried. Instant alerts use one
-  `delivery.deliver` event per discovery. The ordered `mail_editions` row is saved before sending
-  so the link survives a restart. It records only the selection and never confirms delivery.
+  `delivery.deliver` event per discovery, and the digest's push one per set of discoveries: a retry
+  skips what accepted it, and an unknown outcome is not sent again until the set changes. The ordered
+  `mail_editions` row is saved before sending so the link survives a restart. It records only the selection and never confirms delivery.
 - **A failed search is not an empty one.** `retire()` skips every listing of a site whose search failed
   this sweep, or live cels go dark.
 - **A listing that cannot be stored is left out.** `recheck.one_listing` logs it, the rest of the sweep goes

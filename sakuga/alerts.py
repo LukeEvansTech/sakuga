@@ -132,17 +132,19 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
     title, body, button = notify.compose(
         "New cels" if n != 1 else "New cel", counts, facts, "today"
     )
+    # One event per set of discoveries: a retry of the same set goes only to what refused it, and
+    # a new cel makes a new event. `instance`, as a cel's row number can be used again.
     push = (
-        notify.send(
-            s.common.apprise_urls,
+        delivery.deliver(
+            db,
+            s.common,
+            "digest/" + "/".join(sorted(c["instance"] for c in cels)),
             title,
             body,
             s.common.link("/today"),
             button,
-            notify.QUIET,  # a digest is quiet, as every app's is
-            db=db,
-            common=s.common,
-        )
+            priority=notify.QUIET,  # a digest is quiet, as every app's is
+        ).required
         if notify_on
         else "off"
     )
