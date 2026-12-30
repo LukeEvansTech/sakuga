@@ -5,7 +5,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 from fieldkit import verdict
-from sakuga import alerts, llm, mail, sweep, votes
+from sakuga import alerts, llm, mail, votes
 from sakuga.web import create_app
 from test_mail import mailed  # noqa: F401  pylint: disable=unused-import
 
@@ -254,7 +254,7 @@ def test_a_cel_rated_bad_before_its_digest_is_not_announced(env, monkeypatch):
     votes.put(db, 2, "bad")
     db.run("UPDATE cels SET gainax = 1 WHERE id = 2")
     sent = []
-    monkeypatch.setattr(sweep.notify, "send", lambda *a, **k: sent.append(a) or "sent")
+    monkeypatch.setattr(alerts.delivery, "deliver", lambda *a, **k: sent.append(a))
     alerts._instant(db, s)  # pylint: disable=protected-access
     assert alerts.digest(db, s) == "nothing new" and not sent
     assert len(alerts.pending(db)) == 2  # still owed, should the vote be taken back

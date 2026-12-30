@@ -16,6 +16,7 @@ log = logging.getLogger(__name__)
 # The digest runs on its own scheduler thread: one lock covers choosing, sending and marking, so a
 # GAINAX cel cannot go out both instantly and in the digest.
 NOTIFY_LOCK = threading.Lock()
+DIGEST_AGAIN = "digest_again"  # kv: how many digests' pushes may not have arrived
 
 
 def now() -> str:
@@ -132,20 +133,27 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
     title, body, button = notify.compose(
         "New cels" if n != 1 else "New cel", counts, facts, "today"
     )
+    # One event per set of discoveries: a retry of the same set goes only to what refused it, and
+    # a new cel makes a new event. `instance`, as a cel's row number can be used again.
+    # deliver() never repeats an unknown outcome, so the next digest asks as a new event, on every
+    # path: an alert that comes twice is better than one that never comes.
+    again = db.get(DIGEST_AGAIN, 0)
     push = (
-        notify.send(
-            s.common.apprise_urls,
+        delivery.deliver(
+            db,
+            s.common,
+            f"digest/{again}/" + "/".join(sorted(c["instance"] for c in cels)),
             title,
             body,
             s.common.link("/today"),
             button,
-            notify.QUIET,  # a digest is quiet, as every app's is
-            db=db,
-            common=s.common,
-        )
+            priority=notify.QUIET,  # a digest is quiet, as every app's is
+        ).required
         if notify_on
         else "off"
     )
+    if push == "unknown":
+        db.put(DIGEST_AGAIN, again + 1)
     # "sent" if either channel delivered; "off" (both off) keeps them pending
     r = "sent" if "sent" in (push, email) else push if push != "off" else email
     # Only what a channel delivered: Pushover sent `cels`, the email its own list. A cel emailed

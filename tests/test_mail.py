@@ -126,7 +126,7 @@ def test_failed_email_keeps_its_start(mailed, monkeypatch):  # pylint: disable=r
     s2 = dataclasses.replace(
         s, common=dataclasses.replace(s.common, apprise_urls="json://localhost")
     )
-    monkeypatch.setattr(notify, "send", lambda *a, **k: "sent")
+    monkeypatch.setattr(notify, "channel_result", lambda *a: "sent")
     assert alerts.digest(db, s2) == "sent"
     assert alerts.pending(db) == []
     FakeSMTP.fail = False

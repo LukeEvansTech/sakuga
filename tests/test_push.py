@@ -1,8 +1,10 @@
 """Alerts on the phone app: the device routes, the pushes beside Pushover, push-test and the fixture."""
 
 # pylint: disable=redefined-outer-name  # pytest fixtures are injected by name
+import dataclasses
 import functools
 import json
+import sqlite3
 from pathlib import Path
 
 import httpx
@@ -24,13 +26,16 @@ APNS = ("APNS_KEY_ID", "APNS_TEAM_ID", "APNS_TOPIC", "APNS_PRIVATE_KEY", "APNS_P
 
 
 class Apple:
-    """Apple's push service as a mock transport: records each request, answers ``status``."""
+    """Apple's push service as a mock transport: records each request, answers ``status``, or
+    cannot be reached while ``down``."""
 
     def __init__(self, status=200):
-        self.status, self.requests = status, []
+        self.status, self.requests, self.down = status, [], False
 
     def __call__(self, request):
         self.requests.append(request)
+        if self.down:
+            raise httpx.ConnectError("no route", request=request)
         return httpx.Response(
             self.status, json={} if self.status == 200 else {"reason": "BadTopic"}
         )
@@ -229,7 +234,7 @@ def test_an_alert_is_marked_sent_on_the_channels_answer_not_the_phones(app, monk
     client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
     assert alerts.instant(db, s) == ["cel 2: failed"]
     assert db.one("SELECT instant_sent FROM cels WHERE id = 2")["instant_sent"] is None
-    assert alerts.digest(db, s) == refused
+    assert alerts.digest(db, s) == "failed"
     assert alerts.pending(db)
     assert len(apple.requests) == 2  # the phone took both, and neither is marked
     db.run("UPDATE cels SET first_seen = '2025-12-31 09:00:00' WHERE id = 2")
@@ -238,6 +243,91 @@ def test_an_alert_is_marked_sent_on_the_channels_answer_not_the_phones(app, monk
     assert len(retried) == 1 and len(apple.requests) == 2
     assert not alerts.instant(db, s)
     assert db.one("SELECT instant_sent FROM cels WHERE id = 2")["instant_sent"]
+
+
+def test_a_retried_digest_goes_only_to_what_refused_it(app, monkeypatch):
+    s, db, client = app()
+    good, bad = "pover://good@token", "pover://bad@token"
+    s = dataclasses.replace(s, common=dataclasses.replace(s.common, apprise_urls=f"{good},{bad}"))
+    refusing, sent = {bad}, []
+    monkeypatch.setattr(alerts.mail, "run", lambda *_a: ("off", []))
+
+    def channel(urls, *_a):
+        sent.extend(urls.split(","))
+        return sweep.notify.REFUSED if refusing & set(urls.split(",")) else "sent"
+
+    monkeypatch.setattr(sweep.notify, "_apprise", channel)
+    apple = apple_answers(monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+
+    alerts.digest(db, s)
+    assert sent == [good, bad] and len(apple.requests) == 1
+    assert len(alerts.pending(db)) == 2  # one channel refused: still owed
+    refusing.clear()
+    assert alerts.digest(db, s) == "sent"
+    assert sent == [good, bad, bad] and len(apple.requests) == 1
+    assert not alerts.pending(db)
+
+    # The same row number, a new discovery: everyone is told.
+    db.run("UPDATE cels SET digest_id = NULL, instance = 'new' WHERE id = 3")
+    assert alerts.digest(db, s) == "sent"
+    assert sent[3:] == [good, bad] and len(apple.requests) == 2
+
+
+def test_a_digest_that_may_not_have_arrived_is_sent_again(app, monkeypatch):
+    s, db, client = app()
+    phone_only = dataclasses.replace(s, common=dataclasses.replace(s.common, apprise_urls=""))
+    monkeypatch.setattr(alerts.mail, "run", lambda *_a: ("off", []))
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    apple = apple_answers(monkeypatch)
+
+    apple.down = True
+    assert alerts.digest(db, phone_only) == "unknown"
+    assert len(alerts.pending(db)) == 2  # Apple could not be reached: still owed
+    apple.down = False
+    assert alerts.digest(db, phone_only) == "sent"
+    assert len(apple.requests) == 2 and not alerts.pending(db)
+
+    # With channels, every path is told again: one alert too many, not one too few.
+    db.run("UPDATE cels SET digest_id = NULL, instance = instance || 'b' WHERE id IN (2, 3)")
+    sent = pushover(monkeypatch, "failed: ReadTimeout")
+    assert alerts.digest(db, s) == "unknown"
+    assert len(sent) == 1 and len(apple.requests) == 3
+    sent = pushover(monkeypatch)
+    assert alerts.digest(db, s) == "sent"
+    assert len(sent) == 1 and len(apple.requests) == 4
+    assert not alerts.pending(db)
+
+
+def test_a_new_cel_makes_the_next_digest_a_new_alert(app, monkeypatch):
+    s, db, _ = app()
+    db.run("UPDATE cels SET baseline = 1 WHERE id = 3")
+    pushover(monkeypatch)
+    alerts.digest(db, s)
+    db.run("UPDATE cels SET digest_id = NULL WHERE id = 2")  # sent, but its marking was lost
+    db.run("UPDATE cels SET baseline = 0 WHERE id = 3")  # a cel found since
+    sent = pushover(monkeypatch)
+    assert alerts.digest(db, s) == "sent"
+    assert len(sent) == 1 and sent[0][0][1].startswith("New cels: 2 ")
+    assert not alerts.pending(db)
+
+
+def test_a_digest_not_marked_after_its_send_is_not_sent_twice(app, monkeypatch):
+    s, db, client = app()
+    sent = pushover(monkeypatch)
+    apple = apple_answers(monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    db.run(
+        "CREATE TRIGGER full BEFORE UPDATE OF digest_id ON cels"
+        " BEGIN SELECT RAISE(ABORT, 'disk full'); END"
+    )
+    with pytest.raises(sqlite3.IntegrityError):
+        alerts.digest(db, s)
+    assert len(alerts.pending(db)) == 2
+    db.run("DROP TRIGGER full")
+    assert alerts.digest(db, s) == "sent"
+    assert len(sent) == 1 and len(apple.requests) == 1
+    assert not alerts.pending(db)
 
 
 def test_an_alert_sent_once_is_in_the_history_once(app, monkeypatch):
