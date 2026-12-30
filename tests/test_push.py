@@ -299,6 +299,21 @@ def test_a_digest_that_may_not_have_arrived_is_sent_again(app, monkeypatch):
     assert not alerts.pending(db)
 
 
+def test_a_phone_out_of_reach_is_tried_again_while_a_channel_refuses(app, monkeypatch):
+    s, db, client = app()
+    pushover(monkeypatch, sweep.notify.REFUSED)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    apple = apple_answers(monkeypatch)
+    apple.down = True
+    assert alerts.digest(db, s) == "failed"
+    apple.down = False
+    assert alerts.digest(db, s) == "failed"
+    assert len(apple.requests) == 2  # Apple is back: the phone is told
+    assert alerts.digest(db, s) == "failed"
+    assert len(apple.requests) == 2  # and told once, while the channel still refuses
+    assert len(alerts.pending(db)) == 2
+
+
 def test_a_new_cel_makes_the_next_digest_a_new_alert(app, monkeypatch):
     s, db, _ = app()
     db.run("UPDATE cels SET baseline = 1 WHERE id = 3")

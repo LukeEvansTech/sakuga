@@ -135,10 +135,10 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
     )
     # One event per set of discoveries: a retry of the same set goes only to what refused it, and
     # a new cel makes a new event. `instance`, as a cel's row number can be used again.
-    # deliver() never repeats an unknown outcome, so the next digest asks as a new event, on every
-    # path: an alert that comes twice is better than one that never comes.
+    # deliver() never repeats an unknown outcome, so while these cels are owed the next digest asks
+    # as a new event, on every path: an alert that comes twice is better than one that never comes.
     again = db.get(DIGEST_AGAIN, 0)
-    push = (
+    told = (
         delivery.deliver(
             db,
             s.common,
@@ -148,11 +148,12 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
             s.common.link("/today"),
             button,
             priority=notify.QUIET,  # a digest is quiet, as every app's is
-        ).required
+        )
         if notify_on
-        else "off"
+        else delivery.Result((), "off")
     )
-    if push == "unknown":
+    push = told.required
+    if push != "sent" and "unknown" in (*told.channels, told.phone):
         db.put(DIGEST_AGAIN, again + 1)
     # "sent" if either channel delivered; "off" (both off) keeps them pending
     r = "sent" if "sent" in (push, email) else push if push != "off" else email

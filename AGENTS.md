@@ -24,8 +24,9 @@ how to run it; this file holds what the code does not say.
 - **Mark an alert sent only after the send succeeded.** `instant_sent`, `digest_id` and `mailed` are
   written after delivery succeeds, and only on the cels it carried. Instant alerts use one
   `delivery.deliver` event per discovery, and the digest's push one per set of discoveries: a retry
-  skips what accepted it. When nobody can tell whether a digest's push arrived, the next digest sends it
-  to everyone again: twice is better than never (owner's decision, 2026-12-30). The ordered `mail_editions`
+  skips what accepted it. While its cels are still owed and nobody can tell whether one path got it, the next
+  digest sends it to everyone again (one digest later if the process died during the send): twice is better
+  than never (owner's decision, 2026-12-30). The ordered `mail_editions`
   row is saved before sending so the link survives a restart. It records only the selection and never confirms delivery.
 - **A failed search is not an empty one.** `retire()` skips every listing of a site whose search failed
   this sweep, or live cels go dark.
