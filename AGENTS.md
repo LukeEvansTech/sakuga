@@ -26,7 +26,8 @@ how to run it; this file holds what the code does not say.
   `delivery.deliver` event per discovery, and the digest's push one per set of discoveries: a retry
   skips what accepted it. While its cels are still owed and nobody can tell whether one path got it, the next
   digest sends it to everyone again (one digest later if the process died during the send): twice is better
-  than never (owner's decision, 2026-12-30). The ordered `mail_editions`
+  than never (owner's decision, 2026-12-30). A receipt is abandoned only once its event can never be sent again:
+  a rejected or badly rated cel, or a digest's set that changed, may come back. The ordered `mail_editions`
   row is saved before sending so the link survives a restart. It records only the selection and never confirms delivery.
 - **A failed search is not an empty one.** `retire()` skips every listing of a site whose search failed
   this sweep, or live cels go dark.

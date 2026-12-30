@@ -345,6 +345,114 @@ def test_a_digest_not_marked_after_its_send_is_not_sent_twice(app, monkeypatch):
     assert not alerts.pending(db)
 
 
+def receipts(db):
+    rows = db.all("SELECT value FROM kv WHERE key LIKE 'fk_delivery:%'")
+    return [sorted(json.loads(r["value"]).values()) for r in rows]
+
+
+def test_an_announced_cel_leaves_no_receipt_though_the_phone_refused(app, monkeypatch):
+    s, db, client = app()
+    sent = pushover(monkeypatch)
+    apple = apple_answers(monkeypatch, status=403)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    assert alerts.instant(db, s) == ["cel 2: sent"]
+    assert not receipts(db)
+    assert not alerts.instant(db, s)
+    assert len(sent) == 1 and len(apple.requests) == 1
+
+
+def test_a_refused_cel_alert_keeps_its_receipt_until_it_is_sent(app, monkeypatch):
+    s, db, client = app()
+    pushover(monkeypatch, sweep.notify.REFUSED)
+    apple = apple_answers(monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    assert alerts.instant(db, s) == ["cel 2: failed"]
+    assert receipts(db) == [["failed", "sent"]]
+    retried = pushover(monkeypatch)
+    assert alerts.instant(db, s) == ["cel 2: sent"]
+    assert len(retried) == 1 and len(apple.requests) == 1  # the phone is not told twice
+    assert not receipts(db)
+
+
+@pytest.mark.parametrize(
+    "hidden, back", [("rejected = 1", "rejected = 0"), ("vote = 'bad'", "vote = NULL")]
+)
+def test_a_hidden_cel_keeps_its_receipt_as_it_may_come_back(app, monkeypatch, hidden, back):
+    s, db, client = app()
+    pushover(monkeypatch, sweep.notify.REFUSED)
+    apple = apple_answers(monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    alerts.instant(db, s)
+    db.run(f"UPDATE cels SET {hidden} WHERE id = 2")
+    assert not alerts.instant(db, s)
+    assert receipts(db) == [["failed", "sent"]]
+    db.run(f"UPDATE cels SET {back} WHERE id = 2")
+    pushover(monkeypatch)
+    assert alerts.instant(db, s) == ["cel 2: sent"]
+    assert len(apple.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "mark", ["instant_sent = 'x'", "digest_id = 1", "mailed = 'x'", "digest_id = 1, gainax = 0"]
+)
+def test_a_sweep_clears_the_receipts_of_cels_announced_before(app, monkeypatch, mark):
+    s, db, _ = app()
+    pushover(monkeypatch, sweep.notify.REFUSED)
+    alerts.instant(db, s)
+    assert len(receipts(db)) == 1
+    db.run(f"UPDATE cels SET {mark} WHERE id = 2")
+    assert not alerts.instant(db, s)
+    assert not receipts(db)
+
+
+def test_a_digest_leaves_a_receipt_only_while_it_is_owed(app, monkeypatch):
+    s, db, _ = app()
+    pushover(monkeypatch, sweep.notify.REFUSED)
+    assert alerts.digest(db, s) == "failed"
+    assert len(receipts(db)) == 1
+    pushover(monkeypatch)
+    assert alerts.digest(db, s) == "sent"
+    assert not receipts(db) and not alerts.pending(db)
+
+
+def test_a_digest_asked_again_as_a_new_event_leaves_no_old_receipt(app, monkeypatch):
+    s, db, _ = app()
+    pushover(monkeypatch, "failed: ReadTimeout")
+    assert alerts.digest(db, s) == "unknown"
+    assert not receipts(db) and len(alerts.pending(db)) == 2
+    sent = pushover(monkeypatch)
+    assert alerts.digest(db, s) == "sent"
+    assert len(sent) == 1 and not receipts(db)
+
+
+def test_a_digest_set_that_comes_round_again_is_not_repeated(app, monkeypatch):
+    s, db, client = app()
+    pushover(monkeypatch, sweep.notify.REFUSED)
+    apple = apple_answers(monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    for rejected, told in ((1, 1), (0, 2), (1, 2)):  # cel 3 joins, then is rejected
+        db.run("UPDATE cels SET rejected = ? WHERE id = 3", rejected)
+        assert alerts.digest(db, s) == "failed"
+        assert len(apple.requests) == told
+
+
+def test_receipts_that_cannot_be_removed_stop_no_alert(app, monkeypatch, caplog):
+    s, db, _ = app()
+    pushover(monkeypatch)
+
+    def broken(*_a):
+        raise sqlite3.OperationalError("secret address")
+
+    with monkeypatch.context() as m:
+        m.setattr(alerts.delivery, "abandon", broken)
+        assert alerts.instant(db, s) == ["cel 2: sent"]
+        assert alerts.digest(db, s) == "sent"
+    assert not alerts.pending(db) and len(receipts(db)) == 2
+    assert "OperationalError" in caplog.text and "secret address" not in caplog.text
+    assert not alerts.instant(db, s)
+    assert len(receipts(db)) == 1  # the next sweep clears the cel's; a digest has one chance
+
+
 def test_an_alert_sent_once_is_in_the_history_once(app, monkeypatch):
     s, db, client = app()
     pushover(monkeypatch)

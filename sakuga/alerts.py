@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import threading
+from typing import Iterable
 
 from fieldkit import delivery, notify
 
@@ -27,6 +28,15 @@ def price_text(yen: int | None, gbp: float | None) -> str:
     if yen:
         return f"¥{yen:,}" + (f" (~£{gbp:,.0f})" if gbp else "")
     return f"£{gbp:,.0f}" if gbp else "price not shown"
+
+
+def _forget(db: DB, events: Iterable[str]) -> None:
+    """Drop the delivery receipts of events that can never be sent again. Only housekeeping: a
+    failure is logged and never stops an alert."""
+    try:
+        delivery.abandon(db, events)
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        log.warning("delivery receipts not removed: %s", type(e).__name__)
 
 
 def instant(db: DB, s: Settings) -> list[str]:
@@ -74,6 +84,14 @@ def _instant(db: DB, s: Settings) -> list[str]:
         if r == "sent":  # marked only after the send succeeded
             db.run("UPDATE cels SET instant_sent = ? WHERE id = ?", now(), cel_id)
         out.append(f"cel {cel_id}: {r}")
+    # Every announced cel, each sweep (5,000 take 0.3 s): also clears one the digest or email
+    # announced, and one kept last time. Not a rejected or badly rated cel: that can be undone,
+    # and its alert is then owed.
+    announced = db.all(
+        "SELECT id, instance FROM cels"
+        " WHERE instant_sent IS NOT NULL OR digest_id IS NOT NULL OR mailed IS NOT NULL"
+    )
+    _forget(db, [f"cel/{c['id']}/{c['instance']}" for c in announced])
     return out
 
 
@@ -138,11 +156,12 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
     # deliver() never repeats an unknown outcome, so while these cels are owed the next digest asks
     # as a new event, on every path: an alert that comes twice is better than one that never comes.
     again = db.get(DIGEST_AGAIN, 0)
+    event = f"digest/{again}/" + "/".join(sorted(c["instance"] for c in cels))
     told = (
         delivery.deliver(
             db,
             s.common,
-            f"digest/{again}/" + "/".join(sorted(c["instance"] for c in cels)),
+            event,
             title,
             body,
             s.common.link("/today"),
@@ -153,7 +172,8 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
         else delivery.Result((), "off")
     )
     push = told.required
-    if push != "sent" and "unknown" in (*told.channels, told.phone):
+    asks_again = push != "sent" and "unknown" in (*told.channels, told.phone)
+    if asks_again:
         db.put(DIGEST_AGAIN, again + 1)
     # "sent" if either channel delivered; "off" (both off) keeps them pending
     r = "sent" if "sent" in (push, email) else push if push != "off" else email
@@ -179,5 +199,9 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
                 "UPDATE cels SET digest_id = ? WHERE id = ? AND digest_id IS NULL",
                 [(did, i) for i in sorted(done)],
             )
+    # The counter only rises and a digested cel is never pending, so this event cannot come round
+    # again. Any other can: a cel that joins the set may be rejected before the next digest.
+    if asks_again or any(c["id"] in done for c in cels):
+        _forget(db, [event])
     log.info("digest of %d cels: %s", n, r)
     return r
