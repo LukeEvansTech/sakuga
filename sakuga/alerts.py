@@ -159,13 +159,13 @@ def _digest(db: DB, s: Settings, notify_on: bool = True) -> str:
         or c["mailed"] not in (None, "before email")
     }
     if done:
-        did = db.run(
-            "INSERT INTO digests (created, cels, result) VALUES (?,?,?)",
-            now(),
-            len(done),
-            f"push {push}, email {email}",
-        )
+        # One transaction, after the sends: Today reads the newest digest, so a row must never be
+        # there without the cels it counts.
         with db.tx() as con:
+            did = con.execute(
+                "INSERT INTO digests (created, cels, result) VALUES (?,?,?)",
+                (now(), len(done), f"push {push}, email {email}"),
+            ).lastrowid
             con.executemany(
                 "UPDATE cels SET digest_id = ? WHERE id = ? AND digest_id IS NULL",
                 [(did, i) for i in sorted(done)],
