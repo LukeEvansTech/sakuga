@@ -51,6 +51,11 @@ def franchise_jobs(key: str) -> set[str]:
     return sources.job_names(key) | ebay.job_names(key)
 
 
+# Seconds before Mandarake's second try and each later one: its 503 outlasted three tries 5 s apart.
+# Its two searches only: the same waits on eBay's 68 would run a bad sweep past the digest.
+WAITS = (15, 60)
+
+
 def collect(
     s: Settings, db: DB, run_id: int, check: list[str] | None = None
 ) -> tuple[list[Raw], set[str], set[str], dict[str, bool | None]]:
@@ -84,7 +89,9 @@ def collect(
                             break
                         if page.is_closed():
                             page = ctx.new_page()
-                        time.sleep(5)
+                        if attempt < s.tries:
+                            slow = name in MANDARAKE_JOBS
+                            time.sleep(WAITS[min(attempt, len(WAITS)) - 1] if slow else 5)
                 if got is None:
                     failed.add(family)
                 else:
