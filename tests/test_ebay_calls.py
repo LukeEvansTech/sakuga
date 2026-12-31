@@ -52,3 +52,21 @@ def test_a_429_at_sign_in_is_not_retried(monkeypatch):
     with pytest.raises(urllib.error.HTTPError):
         client.search("goku cel", "1529")
     assert client.refused and client.calls == 0
+
+
+def test_a_failing_search_waits_longer_before_each_try_and_not_after_the_last(env, monkeypatch):
+    s, db = env
+    s = dataclasses.replace(s, tries=4)
+    waits: list[float] = []
+
+    def down(_page):
+        raise RuntimeError("no results on '503 Service Unavailable'")
+
+    monkeypatch.setattr("playwright.sync_api.sync_playwright", MagicMock())
+    found = [("mandarake-shop", "Mandarake", down), ("buyee:x", "Buyee", down)]
+    monkeypatch.setattr(sweep, "search_jobs", lambda *_a: found)
+    monkeypatch.setattr(sweep, "gather_photos", lambda *a: None)
+    monkeypatch.setattr(sweep.time, "sleep", waits.append)
+    _, failed, _, _ = sweep.collect(s, db, runs.start(db))
+    assert failed == {"Mandarake", "Buyee"}
+    assert waits == [15, 60, 60, 5, 5, 5]
