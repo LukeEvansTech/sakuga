@@ -23,6 +23,7 @@ from fieldkit import mail as fkmail
 from fieldkit import metrics, pages, people
 from fieldkit import reports as fkreports
 from fieldkit import runs, scheduler
+from fieldkit import views as opening
 
 from . import alerts, catalog, mail, phone, reports, sweep, views, votes
 from .config import Settings
@@ -40,6 +41,9 @@ TABS = [
     ("notifications", "Notifications", "/notifications"),
     ("settings", "Settings", "/settings"),
 ]
+# Today opens in the viewer until Settings says otherwise; the Catalogue keeps its one grid.
+BROWSE = [("today", "Today", "viewer", opening.BROWSE)]
+HOMES = [("/today", "Today"), ("/catalogue", "Catalogue")]  # the pages / may open
 
 
 def mail_vote(db: DB):
@@ -109,6 +113,14 @@ def rating_notices(db: DB, conflict: int, shown: list[dict]) -> list[tuple[str, 
     ]
 
 
+def viewer_place(db: DB, cel_id: int, at: int) -> str:
+    """Where Today's viewer opens again after a vote: on the cel itself while Today shows it (a
+    sweep may have put others ahead of it since the page was drawn), else where it was."""
+    new, sent, _ = views.today_rows(db)
+    ids = [row["id"] for row in (*new, *sent)]
+    return f"#at{ids.index(cel_id) if cel_id in ids else at}"
+
+
 def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False) -> FastAPI:
     db = db or DB(s.common.db_path)
     app = FastAPI(
@@ -138,7 +150,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         return views.gbp(yen_v / (rate["v"] or views.FALLBACK_RATE))
 
     tpl.env.filters.update(yen=views.yen, gbp=views.gbp, in_gbp=in_gbp, cel_words=views.cel_words)
-    pages.register(tpl.env, "sakuga", TABS, home="/today", tz=s.common.timezone)
+    pages.register(tpl.env, "sakuga", TABS, tz=s.common.timezone)
     # the first phone app that opens the link; until one calls, the page opens
     fkmail.open_page(app, tpl, db=db, since="0.5.0")  # the email's "Open in Sakuga"
     tpl.env.globals.update(
@@ -177,7 +189,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
 
     @app.get("/", include_in_schema=False)
     def root():
-        return RedirectResponse("/today", status_code=302)
+        return RedirectResponse(opening.home(db, HOMES), status_code=302)
 
     @app.get("/today", response_class=HTMLResponse)
     def today(request: Request, conflict: int = 0):
@@ -240,6 +252,20 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             # its search never leaves the page, so only the address the press came from has the words
             came = request.headers.get("referer", "").partition("?")[2]
             filters = {k: v for k, v in parse_qsl(came) if k == "q"}
+            # a card comes back in the view it was drawn in
+            drawn = dict(parse_qsl(query)).get("view")
+            if drawn in dict(opening.BROWSE):
+                filters["view"] = drawn
+        # the viewer sends the cel's place, and opens there again
+        at = form.get("at", "")
+        placed = path == "/today" and at.isdecimal() and len(at) < 7
+        if placed:
+            filters["view"] = "viewer"
+
+        async def place() -> str:
+            """Read after the vote: a Bad has taken the cel off Today."""
+            return await run_in_threadpool(viewer_place, db, cel_id, int(at)) if placed else ""
+
         live = request.headers.get("accept") == "application/json"
         if live and not stays_on_list(path, filters, rating):
             # FieldKit resubmits as a normal form to redraw the page. Decline before writing.
@@ -252,15 +278,17 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         except votes.Stale:
             if live:
                 return Response(status_code=409)
-            return RedirectResponse(pages.href(path, filters, conflict=cel_id), status_code=303)
+            # the viewer opens on the cel the notice is about, not on its first
+            target = pages.href(path, filters, conflict=cel_id) + await place()
+            return RedirectResponse(target, status_code=303)
         if not result:
             raise pages.not_found("Cel not found", "Open the Catalogue", "/catalogue")
         if live:
             # FieldKit keeps the version as text, including clock values beyond JS precision.
             said = f"Rated {votes.WORDS[rating]}." if rating else "Rating removed."
             return JSONResponse({"rating": rating, "version": str(result[1]), "said": said})
-        target = pages.href(path, filters) + (f"#c{cel_id}" if listed else "")
-        return RedirectResponse(target, status_code=303)
+        mark = await place() or (f"#c{cel_id}" if listed else "")
+        return RedirectResponse(pages.href(path, filters) + mark, status_code=303)
 
     act, undo = mail_vote(db)
     pages.mail_action(app, tpl, db=db, path=mail.VOTE, act=act, undo=undo)
@@ -302,13 +330,10 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
     )
     pages.run_now(app, start=start)
     pages.notifications_page(app, tpl, db=db, context=lambda _r: {"nav": "notifications"})
-    people.mount(
-        app,
-        tpl,
-        db=db,
-        common=s.common,
-        default=True,  # everybody gets the mail until they turn it off
-        context=lambda _r: {"nav": "settings"},
+    # everybody gets the mail until they turn it off; the page itself is the one below
+    people.mount(app, db=db, common=s.common, default=True)
+    opening.mount(
+        app, tpl, db=db, pages=BROWSE, homes=HOMES, context=lambda _r: {"nav": "settings"}
     )
 
     @app.get("/log", include_in_schema=False)

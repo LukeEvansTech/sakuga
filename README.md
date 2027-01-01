@@ -86,10 +86,12 @@ again when it is opened. `push-forget` removes one phone by the start of its tok
 
 ## Pages
 
-`/today` (new since the last digest, and the last digest), `/catalogue` (search, filters and sorts),
+`/today` (new since the last digest, and the last digest, as a viewer, photos, cards or a list),
+`/catalogue` (search, filters and sorts),
 `/cel/<id>` (photos, every sighting, price history), `/reports` (figures about the catalogue:
 asking prices, new cels each week, where cels appear, your ratings, time on sale),
 `/runs` (each sweep and its sources),
+`/settings` (the page `/` opens, the view Today opens in, and the newsletter),
 `/digest/last` (the last daily email, with linked photos),
 `/digest/<id>` (the selection in a particular email, with current prices and availability),
 `/health`, `/metrics`. The UI has no login: run it behind an internal-only route.

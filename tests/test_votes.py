@@ -39,7 +39,7 @@ def test_put_sets_once_and_refuses_a_stale_write(env):
 
 
 @pytest.mark.parametrize(
-    "back", ["/today", "/catalogue?franchise=eva&sort=match", "/catalogue?show=all"]
+    "back", ["/today?view=photos", "/catalogue?franchise=eva&sort=match", "/catalogue?show=all"]
 )
 def test_good_toggles_in_place_with_the_exact_next_version(env, back):
     s, db = env

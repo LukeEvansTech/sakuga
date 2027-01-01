@@ -14,11 +14,11 @@ from sakuga.sources import Raw
 from sakuga.views import mail_result
 from sakuga.web import create_app
 
-SHARED_SCRIPT = re.compile(r'<script defer src="/design/app\.js\?v=[^"]*"></script>')
+SHARED_SCRIPT = re.compile(r'<script defer src="/design/(?:app|loupe)\.js\?v=[^"]*"></script>')
 
 
 def own(page: str) -> str:
-    """The page without the shared design script, the one script every page loads."""
+    """The page without the shared design's scripts: every page's, and the viewer's on Today."""
     return SHARED_SCRIPT.sub("", page)
 
 
