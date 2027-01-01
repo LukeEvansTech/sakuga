@@ -23,7 +23,7 @@
         },
         {
           "label": "Seen on more than one site",
-          "value": "1",
+          "value": "2",
           "note": "matched by their photos"
         }
       ]
@@ -50,7 +50,7 @@
       "panels": [
         {
           "title": "",
-          "sentence": "Median new cels a week over the last 28 days is 2 (3 weeks); too few weeks in the 28 days before to compare (0).",
+          "sentence": "Median new cels a week over the last 21 days is 2 (3 weeks); too few weeks in the 21 days before to compare (0).",
           "tone": "plain",
           "emptyText": "No whole week of tracking yet.",
           "points": [
@@ -99,7 +99,7 @@
     {
       "kind": "bars",
       "title": "Asking prices",
-      "note": "The latest fixed price of 6 of the 8 cels catalogued, for sale or not. The rest have only been in auctions, where a bid is not an asking price.",
+      "note": "The latest fixed price of 6 of the 8 cels catalogued, for sale or not. The rest have none on record: an auction's bid is not an asking price.",
       "empty": "No cel with a fixed price yet.",
       "rows": [
         {
@@ -166,9 +166,9 @@
         },
         {
           "label": "eBay",
-          "value": 2,
-          "text": "2",
-          "share": 0.5
+          "value": 3,
+          "text": "3",
+          "share": 0.75
         }
       ]
     },
@@ -187,7 +187,7 @@
       "kind": "bars",
       "title": "Time on sale",
       "note": "Days from first seen to last seen, for the 2 cels no longer listed anywhere. That is not a sale: a listing can end or be withdrawn unsold. Cels already for sale when tracking began are left out, as their first day is not known.",
-      "empty": "No cel has left every site yet.",
+      "empty": "No cel first seen since tracking began has left every site yet.",
       "rows": [
         {
           "label": "Under 2 days",

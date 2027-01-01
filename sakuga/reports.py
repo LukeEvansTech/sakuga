@@ -23,12 +23,15 @@ DAYS = [2, 7, 14, 21, 28]  # a Yahoo auction runs a week at most, so the bands a
 LABELS = views.FILTERS["franchise"]
 
 
-def fixed(db: DB) -> list[tuple[str, int]]:
-    """Each cel's latest fixed price, with its franchise. An auction's bid is no asking price:
-    one can start at ¥1."""
-    rows = db.all(  # SQLite reads yen from the row MAX picked
-        "SELECT c.franchise, l.yen, MAX(l.last_seen) FROM listings l JOIN cels c ON c.id = l.cel_id"
-        f" WHERE l.ok = 1 AND l.auction = 0 AND l.yen > 0 AND {KEPT} GROUP BY l.cel_id"  # nosec B608
+def fixed(db: DB) -> list[tuple[str, int | None]]:
+    """Every cel the catalogue lists, as its franchise and its latest fixed price, None with no
+    such price. An auction's bid is no asking price: one can start at ¥1. A sweep stamps every
+    listing it saw alike, so of two fixed prices seen together the cheaper is the cel's. One
+    read gives both the priced cels and the whole they are counted against."""
+    rows = db.all(
+        "SELECT c.franchise, (SELECT l.yen FROM listings l WHERE l.cel_id = c.id AND l.ok = 1"
+        " AND l.auction = 0 AND l.yen > 0 ORDER BY l.last_seen DESC, l.yen LIMIT 1) yen"
+        f" FROM cels c WHERE {KEPT}"  # nosec B608
     )
     return [(r["franchise"], r["yen"]) for r in rows]
 
@@ -87,7 +90,11 @@ def weekly(db: DB, today: dt.date) -> dict[str, Any]:
     """New cels in each whole week, Monday to Sunday. The week tracking began and the week in
     progress are part weeks, and a cel of a first read was for sale before anyone looked."""
     monday = "date({}, 'weekday 0', '-6 days')"
-    began = db.one(f"SELECT {monday.format('MIN(first_seen)')} week FROM cels")  # nosec B608
+    # tracking began with the first sweep, which may have found nothing to catalogue
+    began = db.one(
+        f"SELECT {monday.format('MIN(t)')} week FROM"  # nosec B608
+        " (SELECT MIN(started) t FROM runs UNION ALL SELECT MIN(first_seen) FROM cels)"
+    )
     counts = {
         r["week"]: r["n"]
         for r in db.all(
@@ -98,16 +105,19 @@ def weekly(db: DB, today: dt.date) -> dict[str, Any]:
     points = []
     # shortcut: every whole week since tracking began is a dot, bound it to the last year or two
     # once the chart is crowded.
+    this_week = today - dt.timedelta(days=today.weekday())
     if began and began["week"]:
         week = dt.date.fromisoformat(began["week"]) + dt.timedelta(days=7)
-        while week < today - dt.timedelta(days=today.weekday()):
+        while week < this_week:
             points.append((week, counts.get(week.isoformat(), 0), "in the week from that Monday"))
             week += dt.timedelta(days=7)
     return fk.trend(
         "New cels each week",
         points,
-        days=28,
-        now=today,
+        # the three whole weeks to last Sunday against the three before: an odd number each, so
+        # the median is a whole number of cels
+        days=21,
+        now=this_week - dt.timedelta(days=1),
         what="Median new cels a week",
         noun="week",
         note="Cels first seen in each whole week, Monday to Sunday. Those already for sale when a"
@@ -116,12 +126,11 @@ def weekly(db: DB, today: dt.date) -> dict[str, Any]:
     )
 
 
-def spread(db: DB, prices: list[tuple[str, int]]) -> dict[str, Any]:
+def spread(prices: list[tuple[str, int]], total: int) -> dict[str, Any]:
     """How the fixed prices are spread, and how much of the catalogue has one."""
-    (total,) = db.all(f"SELECT COUNT(*) n FROM cels c WHERE {KEPT}")  # nosec B608
     note = (
-        f"The latest fixed price of {len(prices):,} of the {total['n']:,} cels catalogued, for sale"
-        " or not. The rest have only been in auctions, where a bid is not an asking price."
+        f"The latest fixed price of {len(prices):,} of the {total:,} cels catalogued, for sale or"
+        " not. The rest have none on record: an auction's bid is not an asking price."
     )
     return fk.bars(
         "Asking prices",
@@ -194,19 +203,20 @@ def time_on_sale(db: DB) -> dict[str, Any]:
         "Time on sale",
         fk.bands(days, DAYS, unit=" days") if days else [],
         note=note if days else "",
-        empty="No cel has left every site yet.",
+        empty="No cel first seen since tracking began has left every site yet.",
     )
 
 
 def build(db: DB, now: dt.datetime | None = None) -> list[dict[str, Any]]:
     """Every section, the most telling first. ``now`` is for a test that must not hang on the clock."""
     now = now or dt.datetime.now(dt.timezone.utc)
-    prices = fixed(db)
+    cels = fixed(db)
+    prices = [(franchise, yen) for franchise, yen in cels if yen]
     return [
         glance(db, prices, now),
         typical(prices),
         weekly(db, now.date()),
-        spread(db, prices),
+        spread(prices, len(cels)),
         sites(db),
         ratings(db),
         time_on_sale(db),

@@ -57,6 +57,7 @@ def seed(db):
     listing(db, "e4", 4, 200000)
     listing(db, "e4b", 4, None)  # no price read
     cel(db, 5, "eva", "2026-03-12 08:00:00", vote="good")
+    listing(db, "e5", 5, 900000)  # seen in the same sweep as the cheaper one, which is the price
     listing(db, "m5", 5, 400000)
     cel(db, 6, "fma", "2026-03-13 08:00:00", "2026-03-14 08:00:00", vote="bad")  # only in ratings
     listing(db, "y6", 6, 1, "2026-03-14 08:00:00", active=0)
@@ -96,7 +97,7 @@ def test_the_tiles(seeded):
             "value": "¥160,000",
             "note": "median of 6 fixed prices",
         },
-        {"label": "Seen on more than one site", "value": "1", "note": "matched by their photos"},
+        {"label": "Seen on more than one site", "value": "2", "note": "matched by their photos"},
     ]
 
 
@@ -116,9 +117,23 @@ def test_new_cels_are_counted_in_whole_weeks(seeded):
         ("2026-03-09", 2.0),  # nor the one rated bad
     ]
     assert panel["sentence"] == (
-        "Median new cels a week over the last 28 days is 2 (3 weeks);"
-        " too few weeks in the 28 days before to compare (0)."
+        "Median new cels a week over the last 21 days is 2 (3 weeks);"
+        " too few weeks in the 21 days before to compare (0)."
     )
+
+
+def test_weeks_count_from_the_first_sweep_even_one_that_found_nothing(blank):
+    _, db = blank
+    db.run(
+        "INSERT INTO runs (started, status, trigger) VALUES ('2026-02-17 07:00:00', 'success', 'x')"
+    )
+    cel(db, 1, "eva", "2026-03-03 08:00:00")
+    (panel,) = reports.build(db, NOW)[2]["panels"]
+    assert [(p["at"], p["value"]) for p in panel["points"]] == [
+        ("2026-02-23", 0.0),
+        ("2026-03-02", 1.0),  # the first cel's week is a whole one, not the week tracking began
+        ("2026-03-09", 0.0),
+    ]
 
 
 def test_asking_prices_fall_in_their_bands(seeded):
@@ -137,7 +152,7 @@ def test_asking_prices_fall_in_their_bands(seeded):
 
 def test_a_cel_counts_on_each_site_it_was_seen_on(seeded):
     rows = section(seeded[1], "Where cels appear")["rows"]
-    assert [(r["label"], r["value"]) for r in rows] == [("Mercari", 4), ("Yahoo", 3), ("eBay", 2)]
+    assert [(r["label"], r["value"]) for r in rows] == [("Mercari", 4), ("Yahoo", 3), ("eBay", 3)]
 
 
 def test_ratings_count_the_bad_ones_too(seeded):
