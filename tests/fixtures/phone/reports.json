@@ -1,0 +1,232 @@
+{
+  "generated": "2026-03-18T12:00:00Z",
+  "sections": [
+    {
+      "kind": "stats",
+      "title": "Cels",
+      "note": "Cels rated bad are left out of every figure here except your ratings.",
+      "empty": "Nothing to show yet.",
+      "items": [
+        {
+          "label": "For sale now",
+          "value": "5",
+          "note": "of 8 catalogued"
+        },
+        {
+          "label": "New in the last 7 days",
+          "value": "2",
+          "note": "1 in the 7 days before"
+        },
+        {
+          "label": "Typical asking price",
+          "value": "¥160,000",
+          "note": "median of 6 fixed prices"
+        },
+        {
+          "label": "Seen on more than one site",
+          "value": "3",
+          "note": "matched by their photos"
+        }
+      ]
+    },
+    {
+      "kind": "bars",
+      "title": "Typical asking price by franchise",
+      "note": "The median of each cel's fixed price in yen, for sale or not. A cel listed more than once counts at its lowest listing still up, else at the lowest last price. Auctions are left out, as a bid is not an asking price, and so is a franchise with fewer than 5 such cels.",
+      "empty": "No franchise has 5 cels with a fixed price yet.",
+      "rows": [
+        {
+          "label": "Eva",
+          "value": 200000,
+          "text": "¥200,000 · 5 cels",
+          "share": 1.0
+        }
+      ]
+    },
+    {
+      "kind": "trend",
+      "title": "New cels each week",
+      "note": "Cels first seen in each whole week, Monday to Sunday. Those already for sale when a franchise or site was first read are left out, and so is the week in progress.",
+      "empty": "No whole week of tracking yet.",
+      "panels": [
+        {
+          "title": "",
+          "sentence": "Median new cels a week over the last 21 days is 2 (3 weeks); too few weeks in the 21 days before to compare (0).",
+          "tone": "plain",
+          "emptyText": "No whole week of tracking yet.",
+          "points": [
+            {
+              "at": "2026-02-23",
+              "value": 1.0,
+              "label": "23 Feb 2026 · 1 · in the week from that Monday"
+            },
+            {
+              "at": "2026-03-02",
+              "value": 2.0,
+              "label": "2 Mar 2026 · 2 · in the week from that Monday"
+            },
+            {
+              "at": "2026-03-09",
+              "value": 2.0,
+              "label": "9 Mar 2026 · 2 · in the week from that Monday"
+            }
+          ],
+          "ticks": [
+            {
+              "value": 1.0,
+              "label": "1.00"
+            },
+            {
+              "value": 1.25,
+              "label": "1.25"
+            },
+            {
+              "value": 1.5,
+              "label": "1.50"
+            },
+            {
+              "value": 1.75,
+              "label": "1.75"
+            },
+            {
+              "value": 2.0,
+              "label": "2.00"
+            }
+          ],
+          "refs": []
+        }
+      ]
+    },
+    {
+      "kind": "bars",
+      "title": "Asking prices",
+      "note": "The fixed price in yen of 6 of the 8 cels catalogued, for sale or not. The rest show none: an auction's bid is not an asking price.",
+      "empty": "No cel with a fixed price in yen yet.",
+      "rows": [
+        {
+          "label": "Under ¥50,000",
+          "value": 0,
+          "text": "0",
+          "share": 0.0
+        },
+        {
+          "label": "¥50,000 to ¥100,000",
+          "value": 1,
+          "text": "1",
+          "share": 0.5
+        },
+        {
+          "label": "¥100,000 to ¥200,000",
+          "value": 2,
+          "text": "2",
+          "share": 1.0
+        },
+        {
+          "label": "¥200,000 to ¥400,000",
+          "value": 2,
+          "text": "2",
+          "share": 1.0
+        },
+        {
+          "label": "¥400,000 to ¥800,000",
+          "value": 1,
+          "text": "1",
+          "share": 0.5
+        },
+        {
+          "label": "¥800,000 to ¥1,600,000",
+          "value": 0,
+          "text": "0",
+          "share": 0.0
+        },
+        {
+          "label": "¥1,600,000 or more",
+          "value": 0,
+          "text": "0",
+          "share": 0.0
+        }
+      ]
+    },
+    {
+      "kind": "bars",
+      "title": "Where cels appear",
+      "note": "Every cel seen on each site, for sale or not. One listed on two sites counts on both.",
+      "empty": "No cels catalogued yet.",
+      "rows": [
+        {
+          "label": "Mercari",
+          "value": 5,
+          "text": "5",
+          "share": 1.0
+        },
+        {
+          "label": "Yahoo",
+          "value": 3,
+          "text": "3",
+          "share": 0.6
+        },
+        {
+          "label": "eBay",
+          "value": 3,
+          "text": "3",
+          "share": 0.6
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "title": "Your ratings by franchise",
+      "note": "3 of 9 cels rated. Share good is of those rated in the franchise.",
+      "empty": "No cel rated yet.",
+      "head": ["Franchise", "Good", "Bad", "Share good"],
+      "rows": [
+        ["Eva", "2", "0", "100%"],
+        ["FMA", "0", "1", "0%"]
+      ]
+    },
+    {
+      "kind": "bars",
+      "title": "Time on sale",
+      "note": "Days from first seen to last seen, for the 2 cels no longer listed anywhere. That is not a sale: a listing can end or be withdrawn unsold. Cels already for sale when tracking began are left out, as their first day is not known.",
+      "empty": "No cel first seen since tracking began has left every site yet.",
+      "rows": [
+        {
+          "label": "Under 2 days",
+          "value": 0,
+          "text": "0",
+          "share": 0.0
+        },
+        {
+          "label": "2 to 7 days",
+          "value": 1,
+          "text": "1",
+          "share": 1.0
+        },
+        {
+          "label": "7 to 14 days",
+          "value": 0,
+          "text": "0",
+          "share": 0.0
+        },
+        {
+          "label": "14 to 21 days",
+          "value": 0,
+          "text": "0",
+          "share": 0.0
+        },
+        {
+          "label": "21 to 28 days",
+          "value": 1,
+          "text": "1",
+          "share": 1.0
+        },
+        {
+          "label": "28 days or more",
+          "value": 0,
+          "text": "0",
+          "share": 0.0
+        }
+      ]
+    }
+  ]
+}

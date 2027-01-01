@@ -59,6 +59,9 @@ how to run it; this file holds what the code does not say.
 - **Taste ranks, it never hides.** Once cels are rated, the model is told the latest of each (`votes.taste`) and adds
   `liked` 0 to 3 to a new listing's verdict. It orders the email and the catalogue's match sort only: `catalog.keep`
   does not read it. A cel rated bad before its digest is left out of the email and the push.
+- **A report never says sold.** No sale, final price or seller is stored: a cel that is gone has no listing still
+  up, and `reports.py` words it that way. Its price figures are fixed prices only (an auction can start at ¥1), one
+  for each cel, and every section's note says what it covers.
 - **A refused source may be worked around** (owner's decision, 2026-12-13): a browser's handshake or User-Agent, a rendered browser, proxy rotation and captcha solving are all allowed for a source that refuses a plain fetch. Use the lightest one that works. As built, a blocked load is retried as is.
 
 ## Tell fieldkit what you build

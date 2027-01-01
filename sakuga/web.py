@@ -20,9 +20,11 @@ from fastapi.templating import Jinja2Templates
 from fieldkit import design, guard
 from fieldkit import images as fkimages
 from fieldkit import mail as fkmail
-from fieldkit import metrics, pages, people, runs, scheduler
+from fieldkit import metrics, pages, people
+from fieldkit import reports as fkreports
+from fieldkit import runs, scheduler
 
-from . import alerts, catalog, mail, phone, sweep, views, votes
+from . import alerts, catalog, mail, phone, reports, sweep, views, votes
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
@@ -33,6 +35,7 @@ HERE = Path(__file__).resolve().parent
 TABS = [
     ("today", "Today", "/today"),
     ("catalogue", "Catalogue", "/catalogue"),
+    ("reports", "Reports", "/reports"),
     ("runs", "Runs", "/runs"),
     ("notifications", "Notifications", "/notifications"),
     ("settings", "Settings", "/settings"),
@@ -278,6 +281,9 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
             "next_digest": next_time(s.digest_schedule),
         }
 
+    fkreports.mount(
+        app, tpl, build=lambda: reports.build(db), context=lambda _r: {"nav": "reports"}
+    )
     pages.runs_page(
         app,
         tpl,

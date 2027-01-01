@@ -87,7 +87,9 @@ again when it is opened. `push-forget` removes one phone by the start of its tok
 ## Pages
 
 `/today` (new since the last digest, and the last digest), `/catalogue` (search, filters and sorts),
-`/cel/<id>` (photos, every sighting, price history), `/runs` (each sweep and its sources),
+`/cel/<id>` (photos, every sighting, price history), `/reports` (figures about the catalogue:
+asking prices, new cels each week, where cels appear, your ratings, time on sale),
+`/runs` (each sweep and its sources),
 `/digest/last` (the last daily email, with linked photos),
 `/digest/<id>` (the selection in a particular email, with current prices and availability),
 `/health`, `/metrics`. The UI has no login: run it behind an internal-only route.
@@ -100,5 +102,6 @@ with 403; one with no browser headers (the phone app, a script) is accepted.
 
 The same views as JSON for a phone app, under `/api/v1`: `status`, `runs?page=`, `today`, `digest/<id>`,
 `filters`, `cels?q=&franchise=&source=&kind=&show=&sort=&page=`, `cels/<id>`, `PUT cels/<id>/vote` (`{"rating": "good" | "bad" | null, "seen": <vote_version>}`;
-409 with `current` when the vote changed since it was read) and `POST sweep`.
+409 with `current` when the vote changed since it was read), `reports` (the Reports page's sections)
+and `POST sweep`.
 `tests/fixtures/phone/` holds an exact answer for each.
