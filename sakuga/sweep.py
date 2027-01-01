@@ -19,7 +19,7 @@ from .alerts import NOTIFY_LOCK, instant, now, price_text
 from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
-from .ledger import SiteLedger
+from .ledger import WATCH
 from .llm import LLM, TASTE
 from .recheck import (
     backfill,
@@ -735,8 +735,8 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
         state = None  # from the searches
         if read_ok and got["lost"]:
             state, why = "partial", f"{runs.count(len(got['lost']))} left out: see the log"
-        status = SiteLedger().finish(
-            db, run_id, state, alerts=sent, error=why, common=told, noun="sweep"
+        status = runs.finish(
+            db, run_id, state, alerts=sent, error=why, common=told, noun="sweep", sources=WATCH
         )
         log.info(
             "sweep %d %s: %d listings, %d kept, %d new cels, %d LLM calls",

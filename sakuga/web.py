@@ -27,6 +27,7 @@ from .config import Settings
 from .db import DB
 from .filters import FRANCHISES
 from .images import full
+from .ledger import WATCH
 
 HERE = Path(__file__).resolve().parent
 TABS = [
@@ -287,6 +288,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         template="runs.html",
         context=runs_context,
         source_seconds=True,
+        sources=WATCH,
     )
     pages.run_now(app, start=start)
     pages.notifications_page(app, tpl, db=db, context=lambda _r: {"nav": "notifications"})
@@ -345,6 +347,7 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         db=db,
         schedule=s.schedule,
         tz=s.common.timezone,
+        sources=WATCH,
     )
 
     if start_scheduler:

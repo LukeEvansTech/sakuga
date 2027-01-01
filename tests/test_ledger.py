@@ -2,11 +2,13 @@
 
 import datetime as dt
 
+from fastapi.testclient import TestClient
 from fieldkit import notify, runs
 from sakuga import ebay, sources
 from sakuga.config import Settings
 from sakuga.db import DB
-from sakuga.ledger import SITES, SiteLedger
+from sakuga.ledger import SITES, WATCH
+from sakuga.web import create_app
 
 
 def _run(db, days_ago, dead=(), one_dead=""):
@@ -30,20 +32,36 @@ def test_a_dead_site_is_one_name_in_the_alert(tmp_path, monkeypatch):
     monkeypatch.setattr(
         notify, "_send", lambda _u, title, body, *a: sent.append((title, body)) or ("sent", True)
     )
+    monkeypatch.setattr(runs, "now", lambda: "2026-01-10 13:00:00")
     common = Settings().common
     stuck = "mercari:魔女の宅急便 セル画"  # one search alone is not a dead site
     _run(db, 4)
     for days_ago in (2, 1):
-        SiteLedger().finish(db, _run(db, days_ago, {"eBay"}, stuck), common=common)
+        runs.finish(db, _run(db, days_ago, {"eBay"}, stuck), common=common, sources=WATCH)
     assert not sent
-    SiteLedger().finish(db, _run(db, 0, {"eBay"}, stuck), common=common)
+    runs.finish(db, _run(db, 0, {"eBay"}, stuck), common=common, sources=WATCH)
     assert [t for t, _ in sent] == ["Problem: eBay has failed for 3 days"]
     assert "http" not in sent[0][1]
-    SiteLedger().finish(db, _run(db, 0, {"eBay"}), common=common)
+    runs.finish(db, _run(db, 0, {"eBay"}), common=common, sources=WATCH)
     assert len(sent) == 1  # told once
     # Two sites down share one alert, still by name.
     db = DB(tmp_path / "two.db")
     for days_ago in (2, 1, 0):
-        SiteLedger().finish(db, _run(db, days_ago, {"eBay", "Yahoo"}), common=common)
+        runs.finish(db, _run(db, days_ago, {"eBay", "Yahoo"}), common=common, sources=WATCH)
     title, body = sent[1]
-    assert title == "Problem: 2 sources have failed for 3 days" and body.startswith("Yahoo, eBay.")
+    assert title == "Problem: 2 sources need a look"
+    assert "Yahoo: It could not be read, for 3 days." in body and "eBay: " in body
+
+
+def test_every_site_says_whether_it_works(tmp_path):
+    db = DB(tmp_path / "t.db")
+    runs.finish(db, _run(db, 0, {"eBay"}), sources=WATCH)
+    db.run("UPDATE runs SET started = finished")
+    client = TestClient(create_app(Settings(), db))
+    assert "See each source" in client.get("/runs").text
+    page = client.get("/runs/sources").text
+    assert all(site in page for site in SITES.values()) and "buyee" not in page
+    found = client.get("/api/v1/source-health").json()["items"]
+    assert {i["name"]: i["state"] for i in found}["eBay"] == "check"
+    assert len(found) == len(set(SITES.values()))
+    assert 'fieldkit_source_state{source="Mercari",state="ok"} 1' in client.get("/metrics").text
