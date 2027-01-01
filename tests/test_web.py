@@ -709,7 +709,7 @@ def test_a_franchise_is_baselined_once_all_its_searches_read(env, monkeypatch):
     failing.add("buyee:魔女の宅急便")  # Kiki's Mercari read last sweep; its Yahoo search fails now
     capped.clear()
     sweep.run(db, s, notify_on=False, llm=LLM("", "", "claude"))
-    assert set(db.get("baselined_franchises", [])) == set(sweep.FRANCHISES)
+    assert set(db.get("baselined_franchises", [])) == set(sweep.FRANCHISES) | sweep.DRAWN_KEYS
 
 
 def test_hinted_listing_needs_a_photo_and_keeps_its_franchise_quiet(env, monkeypatch):

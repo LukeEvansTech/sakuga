@@ -31,6 +31,10 @@ digest (08:00)       ─▶ one alert for the cels first seen since the last dig
   franchise's own セル画 sub-category (Evangelion, Kiki, Mononoke, Bebop) that is read whole too, which
   finds titles the keywords miss (a typo, no name). Such a listing is catalogued only when the LLM names
   the same franchise (or, for Ghibli's films and Dragon Ball, another of the same family) from the photo, as the categories hold misfiled listings.
+- **Drawings.** Fullmetal Alchemist's production drawings are catalogued beside its cels, under the kinds
+  Genga and Douga. So are those of Evangelion, Kiki and Mononoke when the listing itself says 原画, 動画 or
+  レイアウト (genga, douga or layout on eBay). 修正 or 設定 alone is not enough, and a copy, an exhibition's
+  goods or 動画 meaning a video does not count. Their first full read is not announced.
 
 ## Run it
 

@@ -60,7 +60,7 @@ def test_a_cut_off_page_is_partial():
 def test_ebay_runs_only_with_keys():
     assert all(family != "eBay" for _, family, _ in sources.jobs())
     names = [n for n, family, _ in ebay.jobs(ebay.Client("id", "secret"))]
-    assert len(names) == 68 and "ebay:fullmetal alchemist genga:1529" in names
+    assert len(names) == 80 and "ebay:fullmetal alchemist genga:1529" in names
     assert "ebay:cowboy bebop cel:69528" in names and "ebay:goku genga:1529" not in names
 
 
@@ -83,7 +83,8 @@ def test_english_titles():
     assert k("Sharp NTT Docomo Cell mobile Phone SH-06A Evangelion NERV Japan USED", 60000) is None
     assert k("Pokemon TV Anime Theme Songs 2019-2022 CD Cell Version CD", 5000) is None
     assert k("Neon Genesis Evangelion Cellu Club No.5: Ryoji Kaji Cel - from JAPAN", 5000) is None
-    assert k("Anime Genga not Cel Evangelion #264", 200000) is None  # drawings: cels only for Eva
+    assert k("Anime Genga not Cel Evangelion #264", 200000) == ("eva", "genga")
+    assert k("Anime Genga not Cel Cowboy Bebop #264", 200000) is None  # cels only for Bebop
     assert k("Anime Douga not Cel Full Metal Alchemist #279", 15000) == ("fma", "genga")
     assert k("Anime not Cel fullmetal alchemist Settei Sheets - 77 A4 Format", 15000) is None
     assert (

@@ -12,6 +12,8 @@ from typing import Any
 
 MIN_YEN = 3000  # fixed prices below this are prints, prizes or scraps; real auctions start at ¥1
 
+# "genga": whether drawings are wanted. True: every kind GENGA knows. "named": only a listing that says
+# 原画, 動画 or レイアウト itself (names_drawing); 修正 or 設定 alone is not enough. False: cels only.
 FRANCHISES: dict[str, dict[str, Any]] = {
     "broly": {
         "label": "Broly",
@@ -53,7 +55,7 @@ FRANCHISES: dict[str, dict[str, Any]] = {
         # Yahoo's own セル画 › さ行 › 新世紀エヴァンゲリオン: it holds titles the keywords miss (a typo).
         "category": "2084034853",
         "ebay": "evangelion",
-        "genga": False,
+        "genga": "named",
     },
     "pokemon": {
         "label": "Pokémon",
@@ -110,7 +112,7 @@ FRANCHISES: dict[str, dict[str, Any]] = {
         "mercari": ["魔女の宅急便 セル画"],
         "category": "2084035786",
         "ebay": "kiki's delivery service",
-        "genga": False,
+        "genga": "named",
     },
     "mononoke": {
         "label": "Mononoke",
@@ -121,7 +123,7 @@ FRANCHISES: dict[str, dict[str, Any]] = {
         "mercari": ["もののけ姫 セル画"],
         "category": "2084035780",
         "ebay": "princess mononoke",
-        "genga": False,
+        "genga": "named",
     },
     "bebop": {
         "label": "Bebop",
@@ -186,6 +188,29 @@ GENGA = re.compile(
     r"原画|動画|修正|レイアウト|genga|douga|key\s*frame|animation\s*drawing|original\s*drawing",
     re.I,
 )
+# What the LLM calls a drawing.
+DRAWINGS = frozenset({"genga", "douga"})
+# Words that hold 原画, 動画 or レイアウト and name no drawing: an exhibition (Ghibli's layouts toured as
+# レイアウト展) and its goods, an art book, a clip of the item working, a video file or site.
+NOT_DRAWING = re.compile(
+    r"(?:原画|レイアウト)\s*(?:展|集|風)|(?:layout|genga)\s*(?:designs?\s*)?(?:exhibition|book|collection)"
+    r"|(?:動作|作動|稼働|点灯|再生|確認|紹介|参考|説明|解説|宣伝|告知|配信|投稿|youtube|ユーチューブ)(?:の|用)?\s*動画"
+    r"|動画\s*(?:あり|有|参照|配信|編集|再生|投稿|サイト|撮影|ファイル|データ|視聴|確認|プレ[ーイ]ヤー)",
+    re.I,
+)
+NOT_A_COPY = re.compile(
+    r"コピー(?:品|物)?(?:では|じゃ)(?:あり|な)|\bnot\s+(?:a\s+)?cop(?:y|ies)\b", re.I
+)
+COPY = re.compile(r"コピー|\bcop(?:y|ies)\b|photocop", re.I)
+DRAWING = re.compile(r"原画|レイアウト|genga|\blayouts?\b", re.I)
+IN_BETWEEN = re.compile(r"動画|douga", re.I)
+# 動画 is also the everyday word for a video: beside one of these it is not an in-between drawing.
+VIDEO = re.compile(
+    r"VHS|DVD|Blu-?ray|ブルーレイ|ビデオ|レーザーディスク|(?<![a-z])(?:LD|BD|CD|USB|MP4)(?![a-z])|laser\s*disc|\bvideos?\b"
+    r"|パチンコ|パチスロ|スロット|実機",
+    re.I,
+)
+KEYBOARD = re.compile(r"キーボード|keyboard", re.I)  # its layout
 # GAINAX's own limited reproduction cels (100 per cut, numbered, with certificate): wanted despite REPRO.
 GAINAX_LIMITED = re.compile(
     r"限定|/\s*100|ガイナックス|gainax|公式|シリアル|of\s*100\b|numbered", re.I
@@ -267,6 +292,20 @@ def franchise_of(title: str, extra: str = "", english: bool = False) -> str | No
     return None
 
 
+def names_drawing(title: str, extra: str = "") -> bool:
+    """Whether the seller's own words say a production drawing: 原画 (修正原画 too), 動画 or レイアウト.
+
+    The translation beside a Japanese title is not read: it turns 動画 into "video". It is read when it
+    is that title going on, as Buyee cuts a picture's title at 30 characters.
+    """
+    cut, whole = " ".join(title.split()), " ".join(extra.split())
+    text = unicodedata.normalize("NFKC", whole if whole.startswith(cut) else cut)
+    text = NOT_DRAWING.sub(" ", NOT_A_COPY.sub(" ", text))
+    if COPY.search(text) or KEYBOARD.search(text):
+        return False
+    return bool(DRAWING.search(text) or IN_BETWEEN.search(text) and not VIDEO.search(text))
+
+
 def stored_kind(r) -> str:
     """What classify said of a stored listing, for a second look: its kind is the LLM's by then."""
     if edition_only(r["franchise"], f"{r['title']} {r['extra']}"):
@@ -330,7 +369,8 @@ def classify(
     cel_text = DB_CELL.sub("", text) if FRANCHISES[key].get("dragonball") else text
     if CEL.search(NOT_CEL.sub("", cel_text)) or in_cel_category and not GENGA.search(text):
         return {"franchise": key, "kind": "cel", "hinted": hinted}
-    if GENGA.search(text) and FRANCHISES[key]["genga"]:
+    wanted = FRANCHISES[key]["genga"]
+    if names_drawing(title, extra) if wanted == "named" else wanted and GENGA.search(text):
         return {"franchise": key, "kind": "genga", "hinted": hinted}
     return None
 
