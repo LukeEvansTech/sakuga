@@ -1,0 +1,206 @@
+"""The Reports page's figures, as the sections ``fieldkit.reports`` draws and the phone reads.
+
+A cel counts here as the catalogue lists it: not hidden, and not rated bad. Only the ratings
+table counts the bad ones. Nothing here knows a sale or a final price: a cel that is gone has no
+listing still up, and that is all that is known."""
+
+from __future__ import annotations
+
+import datetime as dt
+import statistics
+from typing import Any
+
+from fieldkit import pages
+from fieldkit import reports as fk
+
+from . import catalog, views, votes
+from .db import DB
+
+KEPT = f"c.rejected = 0 AND c.{votes.NOT_BAD}"  # SQL: the cels the catalogue lists
+FEW = 5  # a franchise with fewer priced cels has no median worth showing
+YEN = [50_000, 100_000, 200_000, 400_000, 800_000, 1_600_000]  # each band double the last
+DAYS = [2, 7, 14, 21, 28]  # a Yahoo auction runs a week at most, so the bands are weeks
+LABELS = views.FILTERS["franchise"]
+
+
+def fixed(db: DB) -> list[tuple[str, int]]:
+    """Each cel's latest fixed price, with its franchise. An auction's bid is no asking price:
+    one can start at ¥1."""
+    rows = db.all(  # SQLite reads yen from the row MAX picked
+        "SELECT c.franchise, l.yen, MAX(l.last_seen) FROM listings l JOIN cels c ON c.id = l.cel_id"
+        f" WHERE l.ok = 1 AND l.auction = 0 AND l.yen > 0 AND {KEPT} GROUP BY l.cel_id"  # nosec B608
+    )
+    return [(r["franchise"], r["yen"]) for r in rows]
+
+
+def glance(db: DB, prices: list[tuple[str, int]], now: dt.datetime) -> dict[str, Any]:
+    """The tiles: for sale, new this week, the typical price, and cels matched across sites."""
+    week, fortnight = ((now - dt.timedelta(days=d)).strftime(catalog.TS) for d in (7, 14))
+    (n,) = db.all(
+        "SELECT COUNT(*) n, COALESCE(SUM(c.available), 0) up,"
+        " COALESCE(SUM(c.baseline = 0 AND c.first_seen >= ?1), 0) new,"
+        " COALESCE(SUM(c.baseline = 0 AND c.first_seen >= ?2 AND c.first_seen < ?1), 0) before"
+        f" FROM cels c WHERE {KEPT}",  # nosec B608
+        week,
+        fortnight,
+    )
+    if not n["n"]:
+        return fk.stats("Cels", [], empty="No cels catalogued yet.")
+    (both,) = db.all(
+        "SELECT COUNT(*) n FROM (SELECT l.cel_id FROM listings l JOIN cels c ON c.id = l.cel_id"
+        f" WHERE l.ok = 1 AND {KEPT} GROUP BY l.cel_id HAVING COUNT(DISTINCT l.source) > 1)"  # nosec B608
+    )
+    price: tuple[Any, ...] = ("Typical asking price", None)
+    if prices:
+        median = round(statistics.median(yen for _, yen in prices))
+        price = (price[0], views.yen(median), f"median of {len(prices):,} fixed prices")
+    return fk.stats(
+        "Cels",
+        [
+            ("For sale now", n["up"], f"of {n['n']:,} catalogued"),
+            ("New in the last 7 days", n["new"], f"{n['before']:,} in the 7 days before"),
+            price,
+            ("Seen on more than one site", both["n"], "matched by their photos"),
+        ],
+    )
+
+
+def typical(prices: list[tuple[str, int]]) -> dict[str, Any]:
+    """The median fixed price of each franchise with enough cels for one, dearest first."""
+    by: dict[str, list[int]] = {}
+    for franchise, yen in prices:
+        by.setdefault(franchise, []).append(yen)
+    rows = sorted(
+        ((round(statistics.median(v)), len(v), f) for f, v in by.items() if len(v) >= FEW),
+        reverse=True,
+    )
+    return fk.bars(
+        "Typical asking price by franchise",
+        [(LABELS.get(f, f), m, f"{views.yen(m)} · {pages.count(n, 'cel')}") for m, n, f in rows],
+        note="The median of each cel's latest fixed price, for sale or not. Auctions are left out,"
+        f" as a bid is not an asking price, and so is a franchise with fewer than {FEW} such cels.",
+        empty=f"No franchise has {FEW} cels with a fixed price yet.",
+    )
+
+
+def weekly(db: DB, today: dt.date) -> dict[str, Any]:
+    """New cels in each whole week, Monday to Sunday. The week tracking began and the week in
+    progress are part weeks, and a cel of a first read was for sale before anyone looked."""
+    monday = "date({}, 'weekday 0', '-6 days')"
+    began = db.one(f"SELECT {monday.format('MIN(first_seen)')} week FROM cels")  # nosec B608
+    counts = {
+        r["week"]: r["n"]
+        for r in db.all(
+            f"SELECT {monday.format('c.first_seen')} week, COUNT(*) n FROM cels c"  # nosec B608
+            f" WHERE {KEPT} AND c.baseline = 0 GROUP BY 1"
+        )
+    }
+    points = []
+    if began and began["week"]:
+        week = dt.date.fromisoformat(began["week"]) + dt.timedelta(days=7)
+        while week < today - dt.timedelta(days=today.weekday()):
+            points.append((week, counts.get(week.isoformat(), 0), "in the week from that Monday"))
+            week += dt.timedelta(days=7)
+    return fk.trend(
+        "New cels each week",
+        points,
+        days=28,
+        now=today,
+        what="Median new cels a week",
+        noun="week",
+        note="Cels first seen in each whole week, Monday to Sunday. Those already for sale when a"
+        " franchise or site was first read are left out, and so is the week in progress.",
+        empty="No whole week of tracking yet.",
+    )
+
+
+def spread(db: DB, prices: list[tuple[str, int]]) -> dict[str, Any]:
+    """How the fixed prices are spread, and how much of the catalogue has one."""
+    (total,) = db.all(f"SELECT COUNT(*) n FROM cels c WHERE {KEPT}")  # nosec B608
+    note = (
+        f"The latest fixed price of {len(prices):,} of the {total['n']:,} cels catalogued, for sale"
+        " or not. The rest have only been in auctions, where a bid is not an asking price."
+    )
+    return fk.bars(
+        "Asking prices",
+        # bands of nothing would draw every band at 0 in place of the empty words
+        fk.bands([yen for _, yen in prices], YEN, money="¥") if prices else [],
+        note=note if prices else "",
+        empty="No cel with a fixed price yet.",
+    )
+
+
+def sites(db: DB) -> dict[str, Any]:
+    rows = db.all(
+        "SELECT l.source, COUNT(DISTINCT l.cel_id) n FROM listings l JOIN cels c ON c.id = l.cel_id"
+        f" WHERE l.ok = 1 AND {KEPT} GROUP BY l.source ORDER BY n DESC, l.source"  # nosec B608
+    )
+    return fk.bars(
+        "Where cels appear",
+        [(r["source"], r["n"]) for r in rows],
+        note="Every cel seen on each site, for sale or not. One listed on two sites counts on both.",
+        empty="No cels catalogued yet.",
+    )
+
+
+def ratings(db: DB) -> dict[str, Any]:
+    """The owner's Good and Bad by franchise. The one section that counts the cels rated bad."""
+    rows = db.all(
+        "SELECT franchise, COUNT(*) n, COALESCE(SUM(vote IS 'good'), 0) good,"
+        " COALESCE(SUM(vote IS 'bad'), 0) bad FROM cels WHERE rejected = 0"
+        " GROUP BY franchise ORDER BY good + bad DESC, franchise"
+    )
+    rated = sum(r["good"] + r["bad"] for r in rows)
+    return fk.table(
+        "Your ratings by franchise",
+        ["Franchise", "Good", "Bad", "Good, of those rated"],
+        [
+            (
+                LABELS.get(r["franchise"], r["franchise"]),
+                r["good"],
+                r["bad"],
+                f"{round(100 * r['good'] / (r['good'] + r['bad']))}%",
+            )
+            for r in rows
+            if r["good"] + r["bad"]
+        ],
+        note=f"{rated:,} of {sum(r['n'] for r in rows):,} cels rated." if rated else "",
+        empty="No cel rated yet.",
+    )
+
+
+def time_on_sale(db: DB) -> dict[str, Any]:
+    """Days a cel stayed listed, for those with no listing left. Gone is not sold."""
+    days = [
+        r["d"]
+        for r in db.all(
+            "SELECT CAST(julianday(c.last_seen) - julianday(c.first_seen) AS INTEGER) d"
+            f" FROM cels c WHERE {KEPT} AND c.available = 0 AND c.baseline = 0"  # nosec B608
+        )
+    ]
+    note = (
+        f"Days from first seen to last seen, for the {pages.count(len(days), 'cel')} no longer"
+        " listed anywhere. That is not a sale: a listing can end or be withdrawn unsold. Cels"
+        " already for sale when tracking began are left out, as their first day is not known."
+    )
+    return fk.bars(
+        "Time on sale",
+        fk.bands(days, DAYS, unit=" days") if days else [],
+        note=note if days else "",
+        empty="No cel has left every site yet.",
+    )
+
+
+def build(db: DB, now: dt.datetime | None = None) -> list[dict[str, Any]]:
+    """Every section, the most telling first. ``now`` is for a test that must not hang on the clock."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    prices = fixed(db)
+    return [
+        glance(db, prices, now),
+        typical(prices),
+        weekly(db, now.date()),
+        spread(db, prices),
+        sites(db),
+        ratings(db),
+        time_on_sale(db),
+    ]
