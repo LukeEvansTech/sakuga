@@ -177,25 +177,10 @@
       "title": "Your ratings by franchise",
       "note": "3 of 9 cels rated. Share good is of those rated in the franchise.",
       "empty": "No cel rated yet.",
-      "head": [
-        "Franchise",
-        "Good",
-        "Bad",
-        "Share good"
-      ],
+      "head": ["Franchise", "Good", "Bad", "Share good"],
       "rows": [
-        [
-          "Eva",
-          "2",
-          "0",
-          "100%"
-        ],
-        [
-          "FMA",
-          "0",
-          "1",
-          "0%"
-        ]
+        ["Eva", "2", "0", "100%"],
+        ["FMA", "0", "1", "0%"]
       ]
     },
     {
