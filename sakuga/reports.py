@@ -67,6 +67,7 @@ def glance(
             price,
             ("Seen on more than one site", both["n"], "matched by their photos"),
         ],
+        note="Cels rated bad are left out of every figure here except your ratings.",
     )
 
 
@@ -82,9 +83,10 @@ def typical(prices: list[tuple[str, int]]) -> dict[str, Any]:
     return fk.bars(
         "Typical asking price by franchise",
         [(LABELS.get(f, f), m, f"{views.yen(m)} · {pages.count(n, 'cel')}") for m, n, f in rows],
-        note="The median of each cel's fixed price in yen, for sale or not: the lowest still up,"
-        " else the lowest it had. Auctions are left out, as a bid is not an asking price, and so is"
-        f" a franchise with fewer than {FEW} such cels.",
+        note="The median of each cel's fixed price in yen, for sale or not. A cel listed more than"
+        " once counts at its lowest listing still up, else at the lowest last price. Auctions are"
+        " left out, as a bid is not an asking price, and so is a franchise with fewer than"
+        f" {FEW} such cels.",
         empty=f"No franchise has {FEW} cels with a fixed price yet.",
     )
 
@@ -93,10 +95,11 @@ def weekly(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
     """New cels in each whole week, Monday to Sunday. The week tracking began and the week in
     progress are part weeks, and a cel of a first read was for sale before anyone looked."""
     monday = "date({}, 'weekday 0', '-6 days')"
-    # tracking began with the first sweep, which may have found nothing to catalogue
+    # tracking began with the first sweep that read a site, which may have catalogued nothing
     began = con.execute(
         f"SELECT {monday.format('MIN(t)')} week FROM"  # nosec B608
-        " (SELECT MIN(started) t FROM runs UNION ALL SELECT MIN(first_seen) FROM cels)"
+        " (SELECT MIN(started) t FROM runs WHERE listings > 0"
+        " UNION ALL SELECT MIN(first_seen) FROM cels)"
     ).fetchone()
     counts = {
         r["week"]: r["n"]
@@ -133,7 +136,7 @@ def spread(prices: list[tuple[str, int]], total: int) -> dict[str, Any]:
     """How the fixed prices are spread, and how much of the catalogue has one."""
     note = (
         f"The fixed price in yen of {len(prices):,} of the {total:,} cels catalogued, for sale or"
-        " not. The rest have none on record: an auction's bid is not an asking price."
+        " not. The rest show none: an auction's bid is not an asking price."
     )
     return fk.bars(
         "Asking prices",

@@ -123,10 +123,11 @@ def test_new_cels_are_counted_in_whole_weeks(seeded):
     )
 
 
-def test_weeks_count_from_the_first_sweep_even_one_that_found_nothing(blank):
+def test_weeks_count_from_the_first_sweep_that_read_a_site(blank):
     _, db = blank
-    db.run(
-        "INSERT INTO runs (started, status, trigger) VALUES ('2026-02-17 07:00:00', 'success', 'x')"
+    db.run(  # the sweep that failed the week before read nothing: tracking had not begun
+        "INSERT INTO runs (started, status, listings) VALUES"
+        " ('2026-02-12 07:00:00', 'failed', 0), ('2026-02-17 07:00:00', 'success', 40)"
     )
     cel(db, 1, "eva", "2026-03-03 08:00:00")
     (panel,) = reports.build(db, NOW)[2]["panels"]

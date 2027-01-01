@@ -4,6 +4,7 @@
     {
       "kind": "stats",
       "title": "Cels",
+      "note": "Cels rated bad are left out of every figure here except your ratings.",
       "empty": "Nothing to show yet.",
       "items": [
         {
@@ -31,7 +32,7 @@
     {
       "kind": "bars",
       "title": "Typical asking price by franchise",
-      "note": "The median of each cel's fixed price in yen, for sale or not: the lowest still up, else the lowest it had. Auctions are left out, as a bid is not an asking price, and so is a franchise with fewer than 5 such cels.",
+      "note": "The median of each cel's fixed price in yen, for sale or not. A cel listed more than once counts at its lowest listing still up, else at the lowest last price. Auctions are left out, as a bid is not an asking price, and so is a franchise with fewer than 5 such cels.",
       "empty": "No franchise has 5 cels with a fixed price yet.",
       "rows": [
         {
@@ -99,7 +100,7 @@
     {
       "kind": "bars",
       "title": "Asking prices",
-      "note": "The fixed price in yen of 6 of the 8 cels catalogued, for sale or not. The rest have none on record: an auction's bid is not an asking price.",
+      "note": "The fixed price in yen of 6 of the 8 cels catalogued, for sale or not. The rest show none: an auction's bid is not an asking price.",
       "empty": "No cel with a fixed price in yen yet.",
       "rows": [
         {
