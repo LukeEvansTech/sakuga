@@ -46,56 +46,56 @@
     {
       "kind": "trend",
       "title": "New cels each week",
-      "note": "Cels first seen in each whole week, Monday to Sunday. Those already for sale when a franchise or site was first read are left out, and so is the week in progress.",
+      "note": "Cels first seen in each whole week, Monday to Sunday, for up to 12 weeks. Those already for sale when a franchise or site was first read are left out, and so is the week in progress.",
       "empty": "No whole week of tracking yet.",
       "panels": [
         {
           "title": "",
-          "sentence": "Median new cels a week over the last 21 days is 2 (3 weeks); too few weeks in the 21 days before to compare (0).",
+          "sentence": "2 cels in the last whole week, against 2 in the week before.",
           "tone": "plain",
           "emptyText": "No whole week of tracking yet.",
           "points": [
             {
-              "at": "2026-02-23",
-              "value": 1.0,
-              "label": "23 Feb 2026 · 1 · in the week from that Monday"
-            },
-            {
               "at": "2026-03-02",
               "value": 2.0,
-              "label": "2 Mar 2026 · 2 · in the week from that Monday"
+              "label": "Week of 2 Mar 2026 · 2 cels"
             },
             {
               "at": "2026-03-09",
               "value": 2.0,
-              "label": "9 Mar 2026 · 2 · in the week from that Monday"
+              "label": "Week of 9 Mar 2026 · 2 cels"
             }
           ],
           "ticks": [
             {
               "value": 1.0,
-              "label": "1.00"
-            },
-            {
-              "value": 1.25,
-              "label": "1.25"
-            },
-            {
-              "value": 1.5,
-              "label": "1.50"
-            },
-            {
-              "value": 1.75,
-              "label": "1.75"
+              "label": "1"
             },
             {
               "value": 2.0,
-              "label": "2.00"
+              "label": "2"
+            },
+            {
+              "value": 3.0,
+              "label": "3"
             }
           ],
-          "refs": []
+          "refs": [],
+          "line": {
+            "points": [
+              {
+                "at": "2026-03-02",
+                "value": 2.0
+              },
+              {
+                "at": "2026-03-09",
+                "value": 2.0
+              }
+            ]
+          }
         }
-      ]
+      ],
+      "figuresLabel": "Show the figures"
     },
     {
       "kind": "bars",
