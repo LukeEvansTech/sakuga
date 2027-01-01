@@ -1,6 +1,8 @@
 """The owner's Good or Bad on a cel: one write behind the page, the email's links and the phone."""
 
+import asyncio
 import re
+from urllib.parse import urlencode
 
 import pytest
 from fastapi.testclient import TestClient
@@ -171,6 +173,43 @@ def test_a_cel_rated_bad_leaves_the_lists(env):
     page = c.get("/catalogue?show=good").text
     assert 'id="c3"' in page and 'id="c2"' not in page
     assert c.post("/cel/2/vote", data={"rating": "maybe", "seen": "2"}).status_code == 400
+
+
+def test_a_vote_larger_than_a_press_is_refused_unread(env):
+    s, db = env
+    app = create_app(s, db)
+    client = TestClient(app)
+    before = vote(db, 2)
+    read, said = [], []
+
+    async def receive():  # 64 KB in chunks, with no length to refuse it by
+        read.append(1024)
+        body = b"rating=good&seen=0&x=".ljust(1024, b"x")
+        return {"type": "http.request", "body": body, "more_body": len(read) < 64}
+
+    async def send(message):
+        said.append(message)
+
+    scope = {
+        "type": "http",
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/cel/2/vote",
+        "raw_path": b"/cel/2/vote",
+        "query_string": b"",
+        "headers": [(b"host", b"testserver")],
+    }
+    asyncio.run(app(scope, receive, send))
+    assert said[0]["status"] == 413 and sum(read) == 5 * 1024  # stopped as it passed 4 KB
+    long = {"rating": "good", "seen": "0", "x": "x" * 4096}
+    assert client.post("/cel/2/vote", data=long).status_code == 413
+    assert vote(db, 2) == before
+    # a press from the longest search the page takes still fits
+    back = "/catalogue?" + urlencode({"q": "綾" * 100, "show": "all", "sort": "price_desc"})
+    press = {"rating": "good", "seen": str(before[1]), "return": back}
+    assert client.post("/cel/2/vote", data=press, follow_redirects=False).status_code == 303
+    assert vote(db, 2)[0] == "good"
 
 
 # pylint: disable-next=redefined-outer-name

@@ -22,7 +22,7 @@ from fieldkit import images as fkimages
 from fieldkit import mail as fkmail
 from fieldkit import metrics, pages, people
 from fieldkit import reports as fkreports
-from fieldkit import runs, scheduler
+from fieldkit import runs, scheduler, uploads
 from fieldkit import views as opening
 
 from . import alerts, catalog, mail, phone, reports, sweep, views, votes
@@ -235,7 +235,8 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
 
     @app.post("/cel/{cel_id}/vote")
     async def vote(request: Request, cel_id: views.CelId):
-        form = dict(parse_qsl((await request.body())[:4096].decode("utf-8", "replace")))
+        body = await uploads.read(request, uploads.SMALL)  # refused before the rest is read
+        form = dict(parse_qsl(body.decode("utf-8", "replace")))
         rating = form.get("rating", "")
         if rating not in votes.WORDS:
             raise HTTPException(400, "rating must be good or bad")
