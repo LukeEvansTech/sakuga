@@ -84,11 +84,13 @@ def test_a_rating_saved_in_place_is_still_there_after_a_search_and_a_bad_one_kee
 
 def test_today_is_searched_on_the_page(app):
     client, db = app
-    today = client.get("/today").text
-    assert 'data-find="fresh sent"' in today and 'id="fresh"' in today
-    assert "セル画" in today.split('data-q="')[1].split('"')[0]
+    for view in ("photos", "cards", "list"):
+        today = client.get(f"/today?view={view}").text
+        assert 'data-find="fresh sent"' in today and 'id="fresh"' in today
+        assert "セル画" in today.split('data-q="')[1].split('"')[0]
+    assert "data-find" not in client.get("/today").text  # it would not filter the viewer
     db.run("UPDATE cels SET vote = 'bad'")
-    assert "data-find" not in client.get("/today").text
+    assert "data-find" not in client.get("/today?view=photos").text
 
 
 def test_a_cel_no_longer_for_sale_is_found_by_the_site_it_was_on(app):

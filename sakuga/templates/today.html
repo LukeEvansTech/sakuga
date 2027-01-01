@@ -1,7 +1,43 @@
 {% extends "base.html" %}
-{% from "_cels.html" import grid %}
+{% from "_cels.html" import grid, price, status %}
 {% import "fieldkit_page.html" as fkp %}
+{% import "fieldkit_views.html" as opens with context %}
+{% set view = opens.now("today") | trim %}
+{% set back = "/today?view=" ~ view %}
 {% block title %}Today{% endblock %}
+{% block head %}{{ fkp.loupe_assets(version) }}{% endblock %}
+{#- One of Today's two parts, drawn as the page's view says: a table for the list, whose heading
+    a search that leaves it no row hides with it, else the cards. The table is not sorted by
+    its heads: a price is in yen or in pounds. Only the Photos cards save a vote in place: under
+    the viewer a cel has two forms, and one must not outlive the other. -#}
+{% macro part(cels, label, id, new=false, new_if_for_sale=false, title="") -%}
+{% if view == "list" %}
+<section class="panel" data-find-group>
+  {% if title %}{{ fkp.panel_head(title, cels | length) }}{% endif %}
+  <div class="scroll" tabindex="0" role="region" aria-label="{{ label }}"><table class="wide-table" id="{{ id }}" data-sort="off">
+    <thead><tr><th>Photo</th><th>Cel</th><th>Franchise</th><th>Site</th><th class="r">Price</th><th>Status</th><th>Rating</th></tr></thead>
+    <tbody>
+    {% for c in cels %}
+    <tr id="c{{ c.id }}" data-q="{{ c | cel_words }}">
+      <td>{% if c.image %}{{ fkp.picture("/img/" ~ c.image, c.title, full="/img/" ~ full(c.image), id="cel-" ~ c.id) }}{% else %}<span class="muted">{{ no_photo }}</span>{% endif %}</td>
+      <td class="key" data-label="Cel"><a href="/cel/{{ c.id }}">{{ c.title }}</a></td>
+      <td data-label="Franchise">{{ c.label }}{% if c.tile_kind %} · {{ c.tile_kind }}{% endif %}{% if c.gainax_word %} · {{ c.gainax_word }}{% endif %}</td>
+      <td data-label="Site">{{ c.sources | join(', ') or '–' }}</td>
+      <td class="r" data-label="Price">{{ price(c) }}</td>
+      {#- A card dims the photo of a new cel that has already gone; a row says so. -#}
+      <td data-label="Status">{{ status(c, new and c.available, new_if_for_sale) }}</td>
+      <td data-label="Rating">{{ fkp.rating("/cel/" ~ c.id ~ "/vote", c.vote or "", thumbs=false, fields={"return": back, "seen": c.vote_rev}) }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% else %}
+{% if title %}{{ fkp.page_head(title, cels | length) }}{% endif %}
+{{ grid(cels, label, id=id, new=new, new_if_for_sale=new_if_for_sale, back=back, big=view != "cards",
+        read_only=view == "cards", live=not notices and view == "photos") }}
+{% endif %}
+{%- endmacro %}
 {% block main %}
 {% set since %}Since {% if digest %}the digest, {{ fkp.when(digest.created) }}{% else %}the catalogue began{% endif %}. <span class="num">{{ fkp.count(available, sep=true) }}</span> for sale in all.{% endset %}
 {{ fkp.page_head(fkp.count(fresh | length, "new cel"), level=1, sub=since) }}
@@ -9,15 +45,31 @@
 <div class="panel">{{ fkp.failed("the sites", last_run.error or "It read nothing.", "See Runs", "/runs") }}</div>
 {% endif %}
 
-{% if fresh or sent %}{{ fkp.finder("fresh sent", placeholder="Title, franchise, site or note") }}{% endif %}
+{% if fresh or sent %}
+{{ opens.switch("/today", "today") }}
+{% if view == "viewer" %}
+{% set slides = [] %}
+{% for c in fresh + sent %}
+{#- The one thing said beside the price: a cel that is no longer for sale. -#}
+{% set gone %}{% if not c.available %}{{ fkp.badge(states.gone.word, states.gone.tone) }} {% endif %}{% endset %}
+{% set _ = slides.append(dict(
+  name=c.title, href="/cel/" ~ c.id, pic="/img/" ~ full(c.image) if c.image else "", price=gone ~ price(c),
+  rate=dict(action="/cel/" ~ c.id ~ "/vote", rated=c.vote or "", fields={"return": "/today", "seen": c.vote_rev})
+)) %}
+{% endfor %}
+{{ fkp.loupe(slides, "Today", "Cel", whole=true) }}
+{% else %}
+{#- The search filters the cards and rows on the page, which the viewer is not. -#}
+{{ fkp.finder("fresh sent", placeholder="Title, franchise, site or note") }}
+{% endif %}
+{% endif %}
 {% if fresh %}
-{{ grid(fresh, 'New cels', id="fresh", new=true, back='/today', live=not notices) }}
+{{ part(fresh, 'New cels', "fresh", new=true) }}
 {% else %}
 <div class="panel">{{ fkp.empty("Nothing new", "Nothing new since " ~ ("the digest" if digest else "the first sweep") ~ ". Every cel seen so far is in the Catalogue.", "Open the Catalogue", "/catalogue") }}</div>
 {% endif %}
 
 {% if sent %}
-{{ fkp.page_head("In the digest of " ~ fkp.when(digest.created), sent | length) }}
-{{ grid(sent, 'In the last digest', id="sent", new_if_for_sale=true, back='/today', live=not notices) }}
+{{ part(sent, 'In the last digest', "sent", new_if_for_sale=true, title="In the digest of " ~ fkp.when(digest.created)) }}
 {% endif %}
 {% endblock %}

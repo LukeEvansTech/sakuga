@@ -53,6 +53,14 @@ how to run it; this file holds what the code does not say.
 - **A verdict has one write.** Good or Bad on a cel goes through `votes.put` from the page, the phone and the
   signed links of emails sent before 2026-12-16 (new ones carry none), with a version (`vote_rev`) for the phone's stale check and the email's Undo. A cel rated
   bad leaves Today and the catalogue's For sale and No longer for sale; it is never deleted.
+- **A rating comes back to where it was made.** Today draws the same cels in four views (fieldkit's
+  `views.BROWSE`) and opens in the one kept on Settings, as `/` opens the page kept there. The viewer's
+  form sends the cel's place (`at`) and the vote route answers with Today in the viewer at `#at<place>`:
+  the cel's place as it is then (`web.viewer_place`, a sweep may have put others ahead), or the one sent
+  once a Bad has taken it off Today. A card or a row sends its view in `return`. A Good is saved in place
+  on the Photos grid only: under the viewer a cel has two forms, so a vote there draws the page again.
+  Cards is an overview, with no rating, and the List is not sorted by its heads (a price is in yen or in
+  pounds). The Catalogue keeps its one grid: it draws every match on one page, too many for a viewer.
 - **Keep the best photo a site has.** A search page shows thumbnails: `images.larger` maps an address to its full
   size, and a Mandarake auction's full photos are named only on its lot page (`sources.more_photos`). A new
   source needs the same check: compare the stored size with what its item page shows.

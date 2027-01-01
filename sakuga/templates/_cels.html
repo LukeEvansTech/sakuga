@@ -4,10 +4,17 @@
 {%- endmacro %}
 
 {# new: every cel is new to the catalogue; new_if_for_sale: the cels are a digest, new unless gone #}
+{% macro status(c, new, new_if_for_sale) -%}
+{% set st = states[state(c.available, new or (new_if_for_sale and c.available))] %}
+{% set d = tile_days(c, new or new_if_for_sale) %}
+{% if d %}<span class="muted num">{{ d }}</span>{% else %}{{ fkp.badge(st.word, st.tone) }}{% endif %}
+{%- endmacro %}
+
 {# back: the list's own address for a normal form post. A list with a conflict notice or
    a rating filter needs a fresh page after any vote. #}
-{% macro grid(cels, label, new=false, new_if_for_sale=false, back="", read_only=false, live=false, id="") -%}
-<ul class="grid grid-big"{% if id %} id="{{ id }}"{% endif %} aria-label="{{ label }}"{% if live and not read_only %} data-live{% endif %}>
+{# big: the large cards; the small ones are an overview #}
+{% macro grid(cels, label, new=false, new_if_for_sale=false, back="", read_only=false, live=false, id="", big=true) -%}
+<ul class="grid{{ ' grid-big' if big }}"{% if id %} id="{{ id }}"{% endif %} aria-label="{{ label }}"{% if live and not read_only %} data-live{% endif %}>
   {% for c in cels %}
   <li class="cell{{ ' item' if not read_only }}{{ ' is-closed' if not c.available }}" id="c{{ c.id }}" data-q="{{ c | cel_words }}">
     {% call fkp.picture_tile("/img/" ~ c.image if c.image else "", c.title, "/cel/" ~ c.id, "cel-" ~ c.id,
@@ -16,9 +23,7 @@
       <span class="t">{{ c.title }}</span>
       <span class="muted">{{ c.label }}{% if c.tile_kind %} · {{ c.tile_kind }}{% endif %}{% if c.gainax_word %} · {{ c.gainax_word }}{% endif %}</span>
       <span>{{ price(c) }}</span>
-      {% set st = states[state(c.available, new or (new_if_for_sale and c.available))] %}
-      {% set d = tile_days(c, new or new_if_for_sale) %}
-      <span>{% if d %}<span class="muted num">{{ d }}</span>{% else %}{{ fkp.badge(st.word, st.tone) }}{% endif %}</span>
+      <span>{{ status(c, new, new_if_for_sale) }}</span>
     {% endcall %}
     {% if not read_only %}
     {{ fkp.rating("/cel/" ~ c.id ~ "/vote", c.vote or "", thumbs=false, fields={"return": back, "seen": c.vote_rev}) }}

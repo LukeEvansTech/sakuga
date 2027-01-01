@@ -282,19 +282,26 @@ def franchise_counts(db: DB) -> dict[str, int]:
     }
 
 
-def today_view(db: DB) -> dict:
-    """What Today shows: cels new since the digest, the last digest and what it carried."""
+def today_rows(db: DB) -> tuple[list, list, Any]:
+    """Today's cels in the order it draws them, and the digest they follow: those new since it,
+    then the ones it carried."""
     new = [r for r in alerts.new_since_digest(db) if r["vote"] != "bad"]
-    fresh = [_display(c) for c in _cards(db, new)]
     last = db.one("SELECT * FROM digests ORDER BY id DESC LIMIT 1")
     sent = []
     if last:
-        rows = db.all(
+        sent = db.all(
             "SELECT * FROM cels WHERE digest_id = ? AND rejected = 0"
             f" AND {votes.NOT_BAD} ORDER BY first_seen DESC",
             last["id"],
         )
-        sent = [_display(c) for c in _cards(db, rows)]
+    return new, sent, last
+
+
+def today_view(db: DB) -> dict:
+    """What Today shows: cels new since the digest, the last digest and what it carried."""
+    new, rows, last = today_rows(db)
+    fresh = [_display(c) for c in _cards(db, new)]
+    sent = [_display(c) for c in _cards(db, rows)]
     total = db.one(
         f"SELECT COUNT(*) n FROM cels WHERE available = 1 AND rejected = 0 AND {votes.NOT_BAD}"
     )
