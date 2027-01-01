@@ -78,8 +78,14 @@ def seeded(blank):
     return blank
 
 
+def built(db):
+    """The sections as the page builds them: on one connection, in the app's time zone."""
+    with db.tx() as con:
+        return reports.build(con, "Europe/London", now=NOW)
+
+
 def section(db, title):
-    return next(s for s in reports.build(db, NOW) if s["title"] == title)
+    return next(s for s in built(db) if s["title"] == title)
 
 
 def drawn(one):
@@ -112,30 +118,13 @@ def test_a_franchise_needs_five_fixed_prices_for_its_median(seeded):
 
 def test_new_cels_are_counted_in_whole_weeks(seeded):
     (panel,) = section(seeded[1], "New cels each week")["panels"]
-    assert [(p["at"], p["value"]) for p in panel["points"]] == [
-        ("2026-02-23", 1.0),
-        ("2026-03-02", 2.0),  # the hidden cel of that week is not one
-        ("2026-03-09", 2.0),  # nor the one rated bad
+    # the first new cel's week (23 February) is a part week, and so is the one in progress;
+    # a first read's cels are no week's news
+    assert [(p["at"], p["value"], p["label"]) for p in panel["points"]] == [
+        ("2026-03-02", 2, "Week of 2 Mar 2026 · 2 cels"),  # the hidden cel of that week is not one
+        ("2026-03-09", 2, "Week of 9 Mar 2026 · 2 cels"),  # nor the one rated bad
     ]
-    assert panel["sentence"] == (
-        "Median new cels a week over the last 21 days is 2 (3 weeks);"
-        " too few weeks in the 21 days before to compare (0)."
-    )
-
-
-def test_weeks_count_from_the_first_sweep_that_read_a_site(blank):
-    _, db = blank
-    db.run(  # the sweep that failed the week before read nothing: tracking had not begun
-        "INSERT INTO runs (started, status, listings) VALUES"
-        " ('2026-02-12 07:00:00', 'failed', 0), ('2026-02-17 07:00:00', 'success', 40)"
-    )
-    cel(db, 1, "eva", "2026-03-03 08:00:00")
-    (panel,) = reports.build(db, NOW)[2]["panels"]
-    assert [(p["at"], p["value"]) for p in panel["points"]] == [
-        ("2026-02-23", 0.0),
-        ("2026-03-02", 1.0),  # the first cel's week is a whole one, not the week tracking began
-        ("2026-03-09", 0.0),
-    ]
+    assert panel["sentence"] == "2 cels in the last whole week, against 2 in the week before."
 
 
 def test_asking_prices_fall_in_their_bands(seeded):
@@ -179,7 +168,7 @@ def test_time_on_sale_is_for_cels_that_left_and_were_not_there_at_the_start(seed
 
 def test_an_empty_catalogue_says_so_in_every_section(blank):
     s, db = blank
-    sections = reports.build(db, NOW)
+    sections = built(db)
     assert [drawn(one) for one in sections] == [[]] * 7
     page = TestClient(create_app(s, db)).get("/reports")
     assert page.status_code == 200
@@ -200,6 +189,6 @@ def test_the_page_has_its_tab_and_the_phone_is_sent_the_same_sections(seeded, mo
     assert "¥200,000 · 5 cels" in page.text and "3 of 9 cels rated. " in page.text
     sent = c.get("/api/v1/reports").json()
     assert dt.datetime.fromisoformat(sent.pop("generated"))
-    assert sent == {"sections": reports.build(db)}
+    assert sent == {"sections": built(db)}
     fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
     assert sent["sections"] == fixture["sections"]

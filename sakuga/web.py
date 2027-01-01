@@ -282,7 +282,11 @@ def create_app(s: Settings, db: DB | None = None, start_scheduler: bool = False)
         }
 
     fkreports.mount(
-        app, tpl, build=lambda: reports.build(db), context=lambda _r: {"nav": "reports"}
+        app,
+        tpl,
+        build=lambda con: reports.build(con, s.common.timezone),
+        db=db,  # one read transaction for the page, so every section counts the same catalogue
+        context=lambda _r: {"nav": "reports"},
     )
     pages.runs_page(
         app,

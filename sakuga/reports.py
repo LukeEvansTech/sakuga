@@ -15,7 +15,6 @@ from fieldkit import pages
 from fieldkit import reports as fk
 
 from . import catalog, views, votes
-from .db import DB
 
 KEPT = f"c.rejected = 0 AND c.{votes.NOT_BAD}"  # SQL: the cels the catalogue lists
 FEW = 5  # a franchise with fewer priced cels has no median worth showing
@@ -91,43 +90,20 @@ def typical(prices: list[tuple[str, int]]) -> dict[str, Any]:
     )
 
 
-def weekly(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
-    """New cels in each whole week, Monday to Sunday. The week tracking began and the week in
-    progress are part weeks, and a cel of a first read was for sale before anyone looked."""
-    monday = "date({}, 'weekday 0', '-6 days')"
-    # tracking began with the first sweep that read a site, which may have catalogued nothing
-    began = con.execute(
-        f"SELECT {monday.format('MIN(t)')} week FROM"  # nosec B608
-        " (SELECT MIN(started) t FROM runs WHERE listings > 0"
-        " UNION ALL SELECT MIN(first_seen) FROM cels)"
-    ).fetchone()
-    counts = {
-        r["week"]: r["n"]
-        for r in con.execute(
-            f"SELECT {monday.format('c.first_seen')} week, COUNT(*) n FROM cels c"  # nosec B608
-            f" WHERE {KEPT} AND c.baseline = 0 GROUP BY 1"
-        )
-    }
-    points = []
-    # shortcut: every whole week since tracking began is a dot, bound it to the last year or two
-    # once the chart is crowded.
-    this_week = today - dt.timedelta(days=today.weekday())
-    if began["week"]:
-        week = dt.date.fromisoformat(began["week"]) + dt.timedelta(days=7)
-        while week < this_week:
-            points.append((week, counts.get(week.isoformat(), 0), "in the week from that Monday"))
-            week += dt.timedelta(days=7)
-    return fk.trend(
+def weekly(con: sqlite3.Connection, tz: str, now: dt.datetime) -> dict[str, Any]:
+    """New cels in each whole week. A cel of a first read was for sale before anyone looked."""
+    stamps = con.execute(
+        f"SELECT c.first_seen FROM cels c WHERE {KEPT} AND c.baseline = 0"  # nosec B608
+    )
+    return fk.weekly(
         "New cels each week",
-        points,
-        # the three whole weeks to last Sunday against the three before: an odd number each, so
-        # the median is a whole number of cels
-        days=21,
-        now=this_week - dt.timedelta(days=1),
-        what="Median new cels a week",
-        noun="week",
-        note="Cels first seen in each whole week, Monday to Sunday. Those already for sale when a"
-        " franchise or site was first read are left out, and so is the week in progress.",
+        [r["first_seen"] for r in stamps],
+        noun="cel",
+        tz=tz,
+        now=now,
+        note="Cels first seen in each whole week, Monday to Sunday, for up to 12 weeks. Those"
+        " already for sale when a franchise or site was first read are left out, and so is the"
+        " week in progress.",
         empty="No whole week of tracking yet.",
     )
 
@@ -140,8 +116,7 @@ def spread(prices: list[tuple[str, int]], total: int) -> dict[str, Any]:
     )
     return fk.bars(
         "Asking prices",
-        # bands of nothing would draw every band at 0 in place of the empty words
-        fk.bands([yen for _, yen in prices], YEN, money="¥") if prices else [],
+        fk.bands([yen for _, yen in prices], YEN, money="¥"),
         note=note if prices else "",
         empty="No cel with a fixed price in yen yet.",
     )
@@ -207,27 +182,27 @@ def time_on_sale(con: sqlite3.Connection) -> dict[str, Any]:
     )
     return fk.bars(
         "Time on sale",
-        fk.bands(days, DAYS, unit=" days") if days else [],
+        fk.bands(days, DAYS, unit=(" day", " days")),
         note=note if days else "",
         empty="No cel first seen since tracking began has left every site yet.",
     )
 
 
-def build(db: DB, now: dt.datetime | None = None) -> list[dict[str, Any]]:
-    """Every section, the most telling first. ``now`` is for a test that must not hang on the clock."""
+def build(
+    con: sqlite3.Connection, tz: str = "UTC", now: dt.datetime | None = None
+) -> list[dict[str, Any]]:
+    """Every section, the most telling first, on the one connection ``reports.mount`` reads
+    with, so a vote or a sweep between two reads cannot split the figures. ``tz`` is the zone a
+    week is counted in, and ``now`` is for a test that must not hang on the clock."""
     now = now or dt.datetime.now(dt.timezone.utc)
-    with db.tx() as con:
-        con.execute(
-            "BEGIN"
-        )  # one snapshot: a vote or a sweep between reads cannot split the figures
-        cels = fixed(con)
-        prices = [(franchise, yen) for franchise, yen in cels if yen]
-        return [
-            glance(con, prices, now),
-            typical(prices),
-            weekly(con, now.date()),
-            spread(prices, len(cels)),
-            sites(con),
-            ratings(con),
-            time_on_sale(con),
-        ]
+    cels = fixed(con)
+    prices = [(franchise, yen) for franchise, yen in cels if yen]
+    return [
+        glance(con, prices, now),
+        typical(prices),
+        weekly(con, tz, now),
+        spread(prices, len(cels)),
+        sites(con),
+        ratings(con),
+        time_on_sale(con),
+    ]
