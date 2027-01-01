@@ -175,13 +175,13 @@
     {
       "kind": "table",
       "title": "Your ratings by franchise",
-      "note": "3 of 9 cels rated.",
+      "note": "3 of 9 cels rated. Share good is of those rated in the franchise.",
       "empty": "No cel rated yet.",
       "head": [
         "Franchise",
         "Good",
         "Bad",
-        "Good, of those rated"
+        "Share good"
       ],
       "rows": [
         [

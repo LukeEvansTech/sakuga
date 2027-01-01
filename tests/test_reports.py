@@ -143,7 +143,7 @@ def test_a_cel_counts_on_each_site_it_was_seen_on(seeded):
 def test_ratings_count_the_bad_ones_too(seeded):
     one = section(seeded[1], "Your ratings by franchise")
     assert one["rows"] == [["Eva", "2", "0", "100%"], ["FMA", "0", "1", "0%"]]
-    assert one["note"] == "3 of 9 cels rated."
+    assert one["note"].startswith("3 of 9 cels rated. Share good is of those rated")
 
 
 def test_time_on_sale_is_for_cels_that_left_and_were_not_there_at_the_start(seeded):
@@ -180,7 +180,7 @@ def test_the_page_has_its_tab_and_the_phone_is_sent_the_same_sections(seeded, mo
     assert page.text.index('href="/reports"') < page.text.index('href="/runs"')
     marked = page.text[page.text.index('aria-current="page"') - 80 :][:200]
     assert "/reports" in marked
-    assert "¥200,000 · 5 cels" in page.text and "3 of 9 cels rated." in page.text
+    assert "¥200,000 · 5 cels" in page.text and "3 of 9 cels rated. " in page.text
     sent = c.get("/api/v1/reports").json()
     assert dt.datetime.fromisoformat(sent.pop("generated"))
     assert sent == {"sections": reports.build(db)}

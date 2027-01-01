@@ -96,6 +96,8 @@ def weekly(db: DB, today: dt.date) -> dict[str, Any]:
         )
     }
     points = []
+    # shortcut: every whole week since tracking began is a dot, bound it to the last year or two
+    # once the chart is crowded.
     if began and began["week"]:
         week = dt.date.fromisoformat(began["week"]) + dt.timedelta(days=7)
         while week < today - dt.timedelta(days=today.weekday()):
@@ -153,7 +155,7 @@ def ratings(db: DB) -> dict[str, Any]:
     rated = sum(r["good"] + r["bad"] for r in rows)
     return fk.table(
         "Your ratings by franchise",
-        ["Franchise", "Good", "Bad", "Good, of those rated"],
+        ["Franchise", "Good", "Bad", "Share good"],
         [
             (
                 LABELS.get(r["franchise"], r["franchise"]),
@@ -164,7 +166,12 @@ def ratings(db: DB) -> dict[str, Any]:
             for r in rows
             if r["good"] + r["bad"]
         ],
-        note=f"{rated:,} of {sum(r['n'] for r in rows):,} cels rated." if rated else "",
+        note=(
+            f"{rated:,} of {sum(r['n'] for r in rows):,} cels rated. Share good is of those rated"
+            " in the franchise."
+            if rated
+            else ""
+        ),
         empty="No cel rated yet.",
     )
 
