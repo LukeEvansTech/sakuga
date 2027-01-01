@@ -7,6 +7,7 @@ listing still up, and that is all that is known."""
 from __future__ import annotations
 
 import datetime as dt
+import sqlite3
 import statistics
 from typing import Any
 
@@ -23,36 +24,37 @@ DAYS = [2, 7, 14, 21, 28]  # a Yahoo auction runs a week at most, so the bands a
 LABELS = views.FILTERS["franchise"]
 
 
-def fixed(db: DB) -> list[tuple[str, int | None]]:
-    """Every cel the catalogue lists, as its franchise and its latest fixed price, None with no
-    such price. An auction's bid is no asking price: one can start at ¥1. A sweep stamps every
-    listing it saw alike, so of two fixed prices seen together the cheaper is the cel's. One
-    read gives both the priced cels and the whole they are counted against."""
-    rows = db.all(
+def fixed(con: sqlite3.Connection) -> list[tuple[str, int | None]]:
+    """Every cel the catalogue lists, as its franchise and its fixed price in yen, None with no
+    such price. An auction's bid is no asking price: one can start at ¥1. Of several fixed
+    prices the cel's is the one its card would show, the lowest still up, else the lowest it
+    had: ``last_seen`` is when a listing was last there, not when its price was last read."""
+    rows = con.execute(
         "SELECT c.franchise, (SELECT l.yen FROM listings l WHERE l.cel_id = c.id AND l.ok = 1"
-        " AND l.auction = 0 AND l.yen > 0 ORDER BY l.last_seen DESC, l.yen LIMIT 1) yen"
-        f" FROM cels c WHERE {KEPT}"  # nosec B608
+        f" AND l.auction = 0 AND l.yen > 0 ORDER BY {catalog.BEST_FIRST} LIMIT 1) yen"  # nosec B608
+        f" FROM cels c WHERE {KEPT}"
     )
     return [(r["franchise"], r["yen"]) for r in rows]
 
 
-def glance(db: DB, prices: list[tuple[str, int]], now: dt.datetime) -> dict[str, Any]:
+def glance(
+    con: sqlite3.Connection, prices: list[tuple[str, int]], now: dt.datetime
+) -> dict[str, Any]:
     """The tiles: for sale, new this week, the typical price, and cels matched across sites."""
     week, fortnight = ((now - dt.timedelta(days=d)).strftime(catalog.TS) for d in (7, 14))
-    (n,) = db.all(
+    n = con.execute(
         "SELECT COUNT(*) n, COALESCE(SUM(c.available), 0) up,"
         " COALESCE(SUM(c.baseline = 0 AND c.first_seen >= ?1), 0) new,"
         " COALESCE(SUM(c.baseline = 0 AND c.first_seen >= ?2 AND c.first_seen < ?1), 0) before"
         f" FROM cels c WHERE {KEPT}",  # nosec B608
-        week,
-        fortnight,
-    )
+        (week, fortnight),
+    ).fetchone()
     if not n["n"]:
         return fk.stats("Cels", [], empty="No cels catalogued yet.")
-    (both,) = db.all(
+    both = con.execute(
         "SELECT COUNT(*) n FROM (SELECT l.cel_id FROM listings l JOIN cels c ON c.id = l.cel_id"
         f" WHERE l.ok = 1 AND {KEPT} GROUP BY l.cel_id HAVING COUNT(DISTINCT l.source) > 1)"  # nosec B608
-    )
+    ).fetchone()
     price: tuple[Any, ...] = ("Typical asking price", None)
     if prices:
         median = round(statistics.median(yen for _, yen in prices))
@@ -80,24 +82,25 @@ def typical(prices: list[tuple[str, int]]) -> dict[str, Any]:
     return fk.bars(
         "Typical asking price by franchise",
         [(LABELS.get(f, f), m, f"{views.yen(m)} · {pages.count(n, 'cel')}") for m, n, f in rows],
-        note="The median of each cel's latest fixed price, for sale or not. Auctions are left out,"
-        f" as a bid is not an asking price, and so is a franchise with fewer than {FEW} such cels.",
+        note="The median of each cel's fixed price in yen, for sale or not: the lowest still up,"
+        " else the lowest it had. Auctions are left out, as a bid is not an asking price, and so is"
+        f" a franchise with fewer than {FEW} such cels.",
         empty=f"No franchise has {FEW} cels with a fixed price yet.",
     )
 
 
-def weekly(db: DB, today: dt.date) -> dict[str, Any]:
+def weekly(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
     """New cels in each whole week, Monday to Sunday. The week tracking began and the week in
     progress are part weeks, and a cel of a first read was for sale before anyone looked."""
     monday = "date({}, 'weekday 0', '-6 days')"
     # tracking began with the first sweep, which may have found nothing to catalogue
-    began = db.one(
+    began = con.execute(
         f"SELECT {monday.format('MIN(t)')} week FROM"  # nosec B608
         " (SELECT MIN(started) t FROM runs UNION ALL SELECT MIN(first_seen) FROM cels)"
-    )
+    ).fetchone()
     counts = {
         r["week"]: r["n"]
-        for r in db.all(
+        for r in con.execute(
             f"SELECT {monday.format('c.first_seen')} week, COUNT(*) n FROM cels c"  # nosec B608
             f" WHERE {KEPT} AND c.baseline = 0 GROUP BY 1"
         )
@@ -106,7 +109,7 @@ def weekly(db: DB, today: dt.date) -> dict[str, Any]:
     # shortcut: every whole week since tracking began is a dot, bound it to the last year or two
     # once the chart is crowded.
     this_week = today - dt.timedelta(days=today.weekday())
-    if began and began["week"]:
+    if began["week"]:
         week = dt.date.fromisoformat(began["week"]) + dt.timedelta(days=7)
         while week < this_week:
             points.append((week, counts.get(week.isoformat(), 0), "in the week from that Monday"))
@@ -129,7 +132,7 @@ def weekly(db: DB, today: dt.date) -> dict[str, Any]:
 def spread(prices: list[tuple[str, int]], total: int) -> dict[str, Any]:
     """How the fixed prices are spread, and how much of the catalogue has one."""
     note = (
-        f"The latest fixed price of {len(prices):,} of the {total:,} cels catalogued, for sale or"
+        f"The fixed price in yen of {len(prices):,} of the {total:,} cels catalogued, for sale or"
         " not. The rest have none on record: an auction's bid is not an asking price."
     )
     return fk.bars(
@@ -137,12 +140,12 @@ def spread(prices: list[tuple[str, int]], total: int) -> dict[str, Any]:
         # bands of nothing would draw every band at 0 in place of the empty words
         fk.bands([yen for _, yen in prices], YEN, money="¥") if prices else [],
         note=note if prices else "",
-        empty="No cel with a fixed price yet.",
+        empty="No cel with a fixed price in yen yet.",
     )
 
 
-def sites(db: DB) -> dict[str, Any]:
-    rows = db.all(
+def sites(con: sqlite3.Connection) -> dict[str, Any]:
+    rows = con.execute(
         "SELECT l.source, COUNT(DISTINCT l.cel_id) n FROM listings l JOIN cels c ON c.id = l.cel_id"
         f" WHERE l.ok = 1 AND {KEPT} GROUP BY l.source ORDER BY n DESC, l.source"  # nosec B608
     )
@@ -154,13 +157,13 @@ def sites(db: DB) -> dict[str, Any]:
     )
 
 
-def ratings(db: DB) -> dict[str, Any]:
+def ratings(con: sqlite3.Connection) -> dict[str, Any]:
     """The owner's Good and Bad by franchise. The one section that counts the cels rated bad."""
-    rows = db.all(
+    rows = con.execute(
         "SELECT franchise, COUNT(*) n, COALESCE(SUM(vote IS 'good'), 0) good,"
         " COALESCE(SUM(vote IS 'bad'), 0) bad FROM cels WHERE rejected = 0"
         " GROUP BY franchise ORDER BY good + bad DESC, franchise"
-    )
+    ).fetchall()
     rated = sum(r["good"] + r["bad"] for r in rows)
     return fk.table(
         "Your ratings by franchise",
@@ -185,11 +188,11 @@ def ratings(db: DB) -> dict[str, Any]:
     )
 
 
-def time_on_sale(db: DB) -> dict[str, Any]:
+def time_on_sale(con: sqlite3.Connection) -> dict[str, Any]:
     """Days a cel stayed listed, for those with no listing left. Gone is not sold."""
     days = [
         r["d"]
-        for r in db.all(
+        for r in con.execute(
             "SELECT CAST(julianday(c.last_seen) - julianday(c.first_seen) AS INTEGER) d"
             f" FROM cels c WHERE {KEPT} AND c.available = 0 AND c.baseline = 0"  # nosec B608
         )
@@ -210,14 +213,18 @@ def time_on_sale(db: DB) -> dict[str, Any]:
 def build(db: DB, now: dt.datetime | None = None) -> list[dict[str, Any]]:
     """Every section, the most telling first. ``now`` is for a test that must not hang on the clock."""
     now = now or dt.datetime.now(dt.timezone.utc)
-    cels = fixed(db)
-    prices = [(franchise, yen) for franchise, yen in cels if yen]
-    return [
-        glance(db, prices, now),
-        typical(prices),
-        weekly(db, now.date()),
-        spread(prices, len(cels)),
-        sites(db),
-        ratings(db),
-        time_on_sale(db),
-    ]
+    with db.tx() as con:
+        con.execute(
+            "BEGIN"
+        )  # one snapshot: a vote or a sweep between reads cannot split the figures
+        cels = fixed(con)
+        prices = [(franchise, yen) for franchise, yen in cels if yen]
+        return [
+            glance(con, prices, now),
+            typical(prices),
+            weekly(con, now.date()),
+            spread(prices, len(cels)),
+            sites(con),
+            ratings(con),
+            time_on_sale(con),
+        ]

@@ -23,7 +23,7 @@
         },
         {
           "label": "Seen on more than one site",
-          "value": "2",
+          "value": "3",
           "note": "matched by their photos"
         }
       ]
@@ -31,7 +31,7 @@
     {
       "kind": "bars",
       "title": "Typical asking price by franchise",
-      "note": "The median of each cel's latest fixed price, for sale or not. Auctions are left out, as a bid is not an asking price, and so is a franchise with fewer than 5 such cels.",
+      "note": "The median of each cel's fixed price in yen, for sale or not: the lowest still up, else the lowest it had. Auctions are left out, as a bid is not an asking price, and so is a franchise with fewer than 5 such cels.",
       "empty": "No franchise has 5 cels with a fixed price yet.",
       "rows": [
         {
@@ -99,8 +99,8 @@
     {
       "kind": "bars",
       "title": "Asking prices",
-      "note": "The latest fixed price of 6 of the 8 cels catalogued, for sale or not. The rest have none on record: an auction's bid is not an asking price.",
-      "empty": "No cel with a fixed price yet.",
+      "note": "The fixed price in yen of 6 of the 8 cels catalogued, for sale or not. The rest have none on record: an auction's bid is not an asking price.",
+      "empty": "No cel with a fixed price in yen yet.",
       "rows": [
         {
           "label": "Under ¥50,000",
@@ -154,21 +154,21 @@
       "rows": [
         {
           "label": "Mercari",
-          "value": 4,
-          "text": "4",
+          "value": 5,
+          "text": "5",
           "share": 1.0
         },
         {
           "label": "Yahoo",
           "value": 3,
           "text": "3",
-          "share": 0.75
+          "share": 0.6
         },
         {
           "label": "eBay",
           "value": 3,
           "text": "3",
-          "share": 0.75
+          "share": 0.6
         }
       ]
     },

@@ -52,12 +52,13 @@ def seed(db):
     listing(db, "m2a", 2, 80000, "2026-03-04 08:00:00", active=0)  # relisted dearer
     listing(db, "m2b", 2, 120000)
     cel(db, 3, "eva", "2026-03-04 08:00:00", "2026-03-07 09:00:00", vote="good")
-    listing(db, "e3", 3, 300000, "2026-03-07 09:00:00", active=0)
+    listing(db, "e3", 3, 300000, "2026-03-06 09:00:00", active=0)
+    listing(db, "m3", 3, 350000, "2026-03-07 09:00:00", active=0)  # gone: the lower is the price
     cel(db, 4, "eva", "2026-03-10 08:00:00")
     listing(db, "e4", 4, 200000)
     listing(db, "e4b", 4, None)  # no price read
     cel(db, 5, "eva", "2026-03-12 08:00:00", vote="good")
-    listing(db, "e5", 5, 900000)  # seen in the same sweep as the cheaper one, which is the price
+    listing(db, "e5", 5, 900000)  # up beside the cheaper one, which is the price
     listing(db, "m5", 5, 400000)
     cel(db, 6, "fma", "2026-03-13 08:00:00", "2026-03-14 08:00:00", vote="bad")  # only in ratings
     listing(db, "y6", 6, 1, "2026-03-14 08:00:00", active=0)
@@ -97,7 +98,7 @@ def test_the_tiles(seeded):
             "value": "¥160,000",
             "note": "median of 6 fixed prices",
         },
-        {"label": "Seen on more than one site", "value": "2", "note": "matched by their photos"},
+        {"label": "Seen on more than one site", "value": "3", "note": "matched by their photos"},
     ]
 
 
@@ -147,12 +148,12 @@ def test_asking_prices_fall_in_their_bands(seeded):
         ("¥800,000 to ¥1,600,000", 0),
         ("¥1,600,000 or more", 0),
     ]
-    assert one["note"].startswith("The latest fixed price of 6 of the 8 cels catalogued")
+    assert one["note"].startswith("The fixed price in yen of 6 of the 8 cels catalogued")
 
 
 def test_a_cel_counts_on_each_site_it_was_seen_on(seeded):
     rows = section(seeded[1], "Where cels appear")["rows"]
-    assert [(r["label"], r["value"]) for r in rows] == [("Mercari", 4), ("Yahoo", 3), ("eBay", 3)]
+    assert [(r["label"], r["value"]) for r in rows] == [("Mercari", 5), ("Yahoo", 3), ("eBay", 3)]
 
 
 def test_ratings_count_the_bad_ones_too(seeded):
