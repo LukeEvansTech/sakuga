@@ -13,6 +13,7 @@ from . import catalog, views, votes
 from .config import Settings
 from .db import DB
 from .images import full
+from .ledger import WATCH
 
 
 class VoteForm(BaseModel):
@@ -214,4 +215,5 @@ def mount(  # pylint: disable=too-many-locals
             (lambda: scheduler.next_time(s.schedule, s.common.timezone)) if scheduled else None
         ),
         common=s.common,  # a crash the phone app reports is told
+        sources=WATCH,
     )
