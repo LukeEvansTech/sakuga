@@ -95,7 +95,15 @@ def test_email_alone_delivers_the_digest(mailed, monkeypatch):
     html = msg.get_body(("html",)).get_content()
     assert "Rei Ayanami 2" in html and "Rei Ayanami 3" in html
     assert "Rei Ayanami 1" not in html  # the first sweep's catalogue is not news
-    assert "https://sakuga.example.invalid/cel/2" in html
+    # every link to this app opens the phone app on an iPhone, and the page elsewhere
+    ours = re.findall(r'href="https://sakuga\.example\.invalid([^"]+)"', html)
+    assert ours and all(at.startswith("/open?to=") and "&amp;phone=" in at for at in ours)
+    assert "/open?to=%2Fcel%2F2&amp;phone=cels%2F2" in ours
+    assert ours[-1] == "/open?to=%2Fdigest%2F1&amp;phone=digest%2F1"  # "Open Sakuga"
+    copy = db.get(mail.LAST_HTML, "")  # the web copy's links stay on the web
+    assert all(
+        f'href="https://sakuga.example.invalid/{at}"' in copy for at in ("cel/2", "digest/1")
+    )
     assert "cid:" in html  # the photo is attached, not linked
     # each sighting still for sale has a linked name and its own price
     assert html.count('href="https://example.invalid/x"') == 2 and ">Buyee</a>" in html
@@ -103,7 +111,6 @@ def test_email_alone_delivers_the_digest(mailed, monkeypatch):
     inline = [p for p in msg.walk() if p.get_content_type() == "image/jpeg"]
     # the app's icon and the photo's thumbnail
     assert len(inline) == 2 and all(len(p.get_content()) < 20_000 for p in inline)
-    assert "https://sakuga.example.invalid/digest/1" in html
     assert 'class="fk-card"' in html and "prefers-color-scheme: light" in html  # the shared mail
     kept = db.all("SELECT title, status FROM fk_notifications")
     assert [(k["title"], k["status"]) for k in kept] == [("Sakuga: 3 new cels (3 Eva)", "sent")]
@@ -290,11 +297,9 @@ def test_each_email_keeps_its_own_selection_on_the_web_and_phone(mailed, monkeyp
         path = re.search(r'href="[^"]*?(/open\?[^"]+)"', html)[1].replace("&amp;", "&")
         target = f"/digest/{key}"
         if compact:
-            assert (
-                html.index(s.common.link(target))
-                < html.index("Read the full edition")
-                < html.index('class="fk-line"')
-            )
+            edition = re.search(r'<a href="([^"]+)"[^>]*>Read the full edition</a>', html)
+            assert edition[1].replace("&amp;", "&") == s.common.link(path)
+            assert edition.end() < html.index('class="fk-line"')
             assert f"Compact view · {len(ids)} item" in html
             assert "Compact view" not in db.get(mail.LAST_HTML, "")
         assert s.common.link(target) in msg.get_body(("plain",)).get_content()

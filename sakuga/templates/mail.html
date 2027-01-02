@@ -1,10 +1,10 @@
 {# The daily email. g from mail.gather, src(key) -> a photo's address ('' for none),
-   link(path) -> absolute URL, d from fieldkit.design.mail. #}
+   cel_link(id) -> a cel's address, d from fieldkit.design.mail. #}
 {% import "fieldkit_mail.html" as m %}
 {% call m.frame(d, subject, heading, summary, g.now.strftime('%a %-d %b'), src("icon"), open=open) %}
   {% for cel in g.cels %}
-    {{ m.item(d, (cel.title or '') | trim or cel.code, link('/cel/' ~ cel.id), src(cel.image), price(cel), facts(cel), "Open cel",
+    {{ m.item(d, (cel.title or '') | trim or cel.code, cel_link(cel.id), src(cel.image), price(cel), facts(cel), "Open cel",
               status="GAINAX limited" if cel.gainax else "", tone="warn", big=true, places=cel.places) }}
   {% endfor %}
-  {{ m.end(d, [], destination, "Open Sakuga") }}
+  {{ m.end(d, [], foot, "Open Sakuga") }}
 {% endcall %}

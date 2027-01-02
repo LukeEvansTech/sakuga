@@ -138,14 +138,21 @@ def render(s: Settings, g: dict, src, *, web: bool = False) -> tuple[str, str]:
     title = subject(g)
     n = len(g["cels"])
     path = f"/digest/{g['edition']}" if "edition" in g else "/today"
+    opens = fkmail.open_link(s.common, path, path[1:])
+
+    def cel_link(cel_id: int) -> str:
+        at = f"/cel/{cel_id}"
+        # the phone app opens it from the email; the web copy stays on the web
+        return s.common.link(at) if web else fkmail.open_link(s.common, at, f"cels/{cel_id}")
+
     template = ENV.get_template("mail.html")
     context = {
         "d": design.mail("sakuga"),
         "g": g,
         "src": src,
-        "link": s.common.link,
-        "open": fkmail.open_link(s.common, path, path[1:]),
-        "destination": s.common.link(path),
+        "cel_link": cel_link,
+        "open": opens,
+        "foot": s.common.link(path) if web else opens,
         "subject": title,
         "heading": f"{n} new cel{'s' if n != 1 else ''}" if n else "No new cels",
         "summary": "".join(f"{k} {label}, " for label, k in g["by"])[:-2]
@@ -157,9 +164,7 @@ def render(s: Settings, g: dict, src, *, web: bool = False) -> tuple[str, str]:
     html = (
         template.render(**context)
         if web
-        else fkmail.render(
-            template, count=n, edition=s.common.link(path) if "edition" in g else "", **context
-        )
+        else fkmail.render(template, count=n, edition=opens if "edition" in g else "", **context)
     )
     lines = [title, ""]
     for c in g["cels"]:
