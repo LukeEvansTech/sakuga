@@ -141,6 +141,38 @@ def test_drawings_are_read_quietly_once_and_cels_stay_news(env, monkeypatch, tit
     assert db.get(sweep.QUIET_HELD, []) == []
 
 
+BOTH = "魔女の宅急便 セル画なし 原画"
+
+
+@pytest.mark.parametrize("kind, news", [("genga", 0), ("cel", 1)])
+def test_an_unanswered_cel_or_drawing_waits_and_an_old_drawing_stays_quiet(
+    env, monkeypatch, kind, news
+):
+    s, db = env
+    monkeypatch.setattr(sweep.images, "download_main", lambda *_: ("z.jpg", "00ff00ff00ff00ff"))
+    quiet = {"kiki" + sweep.DRAWN}
+    got = sweep.ingest(db, s, _Says(None), [_raw(1, BOTH)], 200.0, False, quiet_franchises=quiet)
+    assert "yahoo:z1" in got["seen"] and not got["kept"]
+    assert not db.one("SELECT 1 FROM listings WHERE id = 'yahoo:z1'")
+    sweep.ingest(db, s, _Says(None), [_raw(1, BOTH)], 200.0, False)  # no answer again
+    says = _Says({"kind": kind, "franchise": "kiki"})  # the drawings have been read by now
+    got = sweep.ingest(db, s, says, [_raw(1, BOTH)], 200.0, False)
+    assert got["kept"] == 1 and len(got["new_cels"]) == news
+    assert not db.get(sweep.QUIET_PENDING, []) and not db.get(sweep.QUIET_HELD, [])
+
+
+def test_an_unanswered_relist_still_finds_its_drawing(env, monkeypatch):
+    s, db = env
+    monkeypatch.setattr(sweep.images, "download_main", lambda *_: ("z.jpg", "00ff00ff00ff00ff"))
+    drawn = _Says({"kind": "genga", "franchise": "kiki"})
+    assert sweep.ingest(db, s, drawn, [_raw(1, BOTH)], 200.0, False)["new_cels"]
+    for says in (_Says(None), drawn):
+        assert not sweep.ingest(db, s, says, [_raw(2, BOTH)], 200.0, False)["new_cels"]
+    rows = db.all("SELECT DISTINCT cel_id FROM listings WHERE id IN ('yahoo:z1', 'yahoo:z2')")
+    assert len(rows) == 1
+    assert db.one("SELECT 1 FROM listings WHERE id = 'yahoo:z2'")
+
+
 def test_a_cel_never_joins_a_drawing(env, monkeypatch):
     s, db = env
     monkeypatch.setattr(sweep.images, "download_main", lambda *_: ("z.jpg", "00ff00ff00ff00ff"))

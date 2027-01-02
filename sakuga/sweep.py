@@ -279,6 +279,7 @@ def ingest(
     kept: set[str] = set()
     lost: set[str] = set()
     first_read: set[str] = set()  # new listings on a quiet read
+    unsure: set[str] = set()  # a cel or a drawing: waiting for the LLM's answer
     new_cels: list[int] = []
     deferred: dict[str, str] = {}  # listing id -> photo hash
     # Deferred on an earlier quiet read, by id and by photo (a relist under a new id).
@@ -402,6 +403,22 @@ def ingest(
                     held_ph.append(ph)  # a later listing this sweep may show it too
             return
         drawing = filters.names_drawing(raw.title, raw.extra)
+        if (
+            verdict is None
+            and drawing
+            and c["kind"] not in DRAWINGS
+            and FRANCHISES[c["franchise"]]["genga"] == "named"
+        ):
+            # The title says cel and drawing: a guess could part a relisted drawing from its entry, or
+            # announce one that was already on sale. Stored once the LLM has said which it is.
+            unsure.add(raw.id)
+            if quiet_franchises:
+                pending[raw.id] = sorted(quiet_franchises.union(pending.get(raw.id, [])))
+            if raw.id in first_read or raw.id in held or _held_photo(held_ph, ph):
+                deferred[raw.id] = ph or held.get(raw.id, "")
+                if ph:
+                    held_ph.append(ph)
+            return
         k = catalog.keep(c["franchise"], c["kind"], verdict, c["hinted"], drawing)
         if verdict is None and (twin := rejected_twin(db, c["franchise"], ph)):
             # No answer this time, but the same photo was rejected before: a relist of that artwork.
@@ -526,7 +543,7 @@ def ingest(
     still_held = {i: h for i, h in held.items() if i not in stored} | deferred
     db.put(QUIET_HELD, sorted(still_held.items())[-MAX_HELD:])
     if pending:
-        waiting = [(i, keys) for i, keys in pending.items() if i not in seen or i in lost]
+        waiting = [(i, keys) for i, keys in pending.items() if i not in seen or i in lost | unsure]
         db.put(QUIET_PENDING, sorted(waiting)[-MAX_HELD:])
     return {"seen": seen, "kept": len(kept), "new_cels": new_cels, "lost": lost}
 
