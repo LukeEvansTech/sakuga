@@ -33,7 +33,7 @@ croniter==8.0.1
     #   fieldkit
 cryptography==51.0.1
     # via fieldkit
-fastapi==0.170.8
+fastapi==0.170.9
     # via
     #   -r requirements.in
     #   fieldkit
