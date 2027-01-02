@@ -133,7 +133,9 @@ def backfill(
         )
         if not verdict:
             return False
-        k = catalog.keep(r["franchise"], filters.stored_kind(r), verdict, bool(r["hinted"]))
+        drawing = filters.names_drawing(r["title"], r["extra"])
+        kind = filters.stored_kind(r)
+        k = catalog.keep(r["franchise"], kind, verdict, bool(r["hinted"]), drawing)
         # One transaction per listing: an interruption leaves the listing and its cel consistent.
         with NOTIFY_LOCK, db.tx() as con:
             if not k.ok:

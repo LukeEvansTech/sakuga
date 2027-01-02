@@ -18,7 +18,7 @@ from . import catalog, ebay, filters, images, sources, votes
 from .alerts import NOTIFY_LOCK, instant, now, price_text
 from .config import Settings
 from .db import DB
-from .filters import FRANCHISES
+from .filters import DRAWINGS, FRANCHISES
 from .ledger import WATCH
 from .llm import LLM, TASTE
 from .recheck import (
@@ -46,13 +46,25 @@ def ebay_client(s: Settings) -> ebay.Client:
     return ebay.Client(s.ebay_client_id, s.ebay_client_secret, s.ebay_marketplace)
 
 
+# A show whose drawings were wanted later than its cels reads them quietly once, as a new franchise
+# does: its name with this after it stands for them in baselined_franchises.
+DRAWN = ":drawings"
+DRAWN_KEYS = {k + DRAWN for k, f in FRANCHISES.items() if f["genga"] == "named"}
+
+
+def hushed(franchise: str, kind: str, quiet: set[str] | frozenset[str] | list[str]) -> bool:
+    """Whether what this is has yet to be read once: the franchise, or its drawings."""
+    return franchise in quiet or kind in DRAWINGS and franchise + DRAWN in quiet
+
+
 def franchise_jobs(key: str) -> set[str]:
     """A franchise's own searches, browser and eBay, by job name."""
+    key = key.removesuffix(DRAWN)
     return sources.job_names(key) | ebay.job_names(key)
 
 
 # Seconds before Mandarake's second try and each later one: its 503 outlasted three tries 5 s apart.
-# Its two searches only: the same waits on eBay's 68 would run a bad sweep past the digest.
+# Its two searches only: the same waits on eBay's 80 would run a bad sweep past the digest.
 WAITS = (15, 60)
 
 
@@ -158,7 +170,8 @@ FIRST_SOURCES = ("Yahoo", "Mercari", "Mandarake", "Mandarake auction")
 QUIET_HELD = "quiet_held"  # kv: hinted listings first seen on a quiet read, not yet stored
 QUIET_PENDING = "quiet_pending"  # Franchises on their first read at photo check time.
 MAX_HELD = 2000
-QUIET_READS = "quiet_reads"  # kv: searches read whole since a franchise was added
+QUIET_READS = "quiet_reads"  # kv: searches read since a franchise was added
+CUT = "cut:"  # before the name of one that stopped at its page cap
 MANDARAKE_JOBS = {"mandarake-shop", "mandarake-auction"}
 # Likewise the franchises, before baselined_franchises existed.
 FIRST_FRANCHISES = ("broly", "fma", "eva", "pokemon")
@@ -266,6 +279,7 @@ def ingest(
     kept: set[str] = set()
     lost: set[str] = set()
     first_read: set[str] = set()  # new listings on a quiet read
+    unsure: set[str] = set()  # a cel or a drawing: waiting for the LLM's answer
     new_cels: list[int] = []
     deferred: dict[str, str] = {}  # listing id -> photo hash
     # Deferred on an earlier quiet read, by id and by photo (a relist under a new id).
@@ -361,8 +375,8 @@ def ingest(
         if (
             baseline
             or raw.source in quiet
-            or c["franchise"] in quiet_franchises
-            or c["franchise"] in pending.get(raw.id, [])
+            or hushed(c["franchise"], c["kind"], quiet_franchises)
+            or hushed(c["franchise"], c["kind"], pending.get(raw.id, []))
             or held.get(raw.id) == ""  # A quiet listing still waiting for its first photo.
         ):
             first_read.add(raw.id)
@@ -388,14 +402,38 @@ def ingest(
                 if ph:
                     held_ph.append(ph)  # a later listing this sweep may show it too
             return
-        k = catalog.keep(c["franchise"], c["kind"], verdict, c["hinted"])
+        drawing = filters.names_drawing(raw.title, raw.extra)
+        if (
+            verdict is None
+            and drawing
+            and c["kind"] not in DRAWINGS
+            and FRANCHISES[c["franchise"]]["genga"] == "named"
+        ):
+            # The title says cel and drawing: a guess could part a relisted drawing from its entry, or
+            # announce one that was already on sale. Stored once the LLM has said which it is.
+            unsure.add(raw.id)
+            if quiet_franchises:
+                pending[raw.id] = sorted(quiet_franchises.union(pending.get(raw.id, [])))
+            if raw.id in first_read or raw.id in held or _held_photo(held_ph, ph):
+                deferred[raw.id] = ph or held.get(raw.id, "")
+                if ph:
+                    held_ph.append(ph)
+            return
+        k = catalog.keep(c["franchise"], c["kind"], verdict, c["hinted"], drawing)
         if verdict is None and (twin := rejected_twin(db, c["franchise"], ph)):
             # No answer this time, but the same photo was rejected before: a relist of that artwork.
             k = catalog.Keep(False, twin["kind"], False, f"same photo as rejected {twin['id']}")
+        if k.ok and (
+            hushed(c["franchise"], k.kind, quiet_franchises)
+            or hushed(c["franchise"], k.kind, pending.get(raw.id, []))
+        ):  # the title said cel too, and the photo shows a drawing
+            first_read.add(raw.id)
+            if ph:
+                deferred[raw.id] = ph
         cel_id = None
         still = False
         if k.ok:
-            cands = candidates(db, c["franchise"])
+            cands = candidates(db, c["franchise"], kind=k.kind)
             cel_id = catalog.group(
                 ph, c["franchise"], cands, _same_fn(db, llm, s.img_dir, raw.id, image), raw.title
             )
@@ -505,7 +543,7 @@ def ingest(
     still_held = {i: h for i, h in held.items() if i not in stored} | deferred
     db.put(QUIET_HELD, sorted(still_held.items())[-MAX_HELD:])
     if pending:
-        waiting = [(i, keys) for i, keys in pending.items() if i not in seen or i in lost]
+        waiting = [(i, keys) for i, keys in pending.items() if i not in seen or i in lost | unsure]
         db.put(QUIET_PENDING, sorted(waiting)[-MAX_HELD:])
     return {"seen": seen, "kept": len(kept), "new_cels": new_cels, "lost": lost}
 
@@ -528,22 +566,29 @@ def rejected_twin(db: DB, franchise: str, ph: str):
     return next((r for r in rows if images.distance(ph, r["phash"]) <= catalog.NEAR), None)
 
 
-def candidates(db: DB, franchise: str, exclude: int = 0) -> list[catalog.Candidate]:
+def candidates(db: DB, franchise: str, exclude: int = 0, kind: str = "") -> list[catalog.Candidate]:
     """Every known photo of every cel in the franchise: each cel's own, and each of its listings'
-    (a relist may reuse any photo the cel was ever shown with, under any title)."""
+    (a relist may reuse any photo the cel was ever shown with, under any title).
+    A cel and the drawing it was traced from are two artworks, so kind leaves the other sort out, except
+    in Fullmetal Alchemist, whose drawings and cels have always been matched together."""
     keys = filters.scope(franchise)  # Dragon Ball's four share their cels, Ghibli's too
     marks = ",".join("?" * len(keys))
     rows = db.all(
-        f"SELECT id AS cel, phash, title_jp AS title FROM cels WHERE franchise IN ({marks})"
-        " AND id != ? UNION ALL SELECT cel_id, phash, title FROM listings"
-        f" WHERE franchise IN ({marks}) AND ok = 1 AND cel_id IS NOT NULL AND cel_id != ?"
-        " AND phash != ''",
+        f"SELECT id AS cel, phash, title_jp AS title, kind FROM cels WHERE franchise IN ({marks})"
+        " AND id != ? UNION ALL SELECT l.cel_id, l.phash, l.title, c.kind FROM listings l"
+        f" LEFT JOIN cels c ON c.id = l.cel_id WHERE l.franchise IN ({marks}) AND l.ok = 1"
+        " AND l.cel_id IS NOT NULL AND l.cel_id != ? AND l.phash != ''",
         *keys,
         exclude,
         *keys,
         exclude,
     )
-    return [catalog.Candidate(r["cel"], r["phash"], franchise, r["title"]) for r in rows]
+    together = not kind or FRANCHISES[franchise]["genga"] is True
+    return [
+        catalog.Candidate(r["cel"], r["phash"], franchise, r["title"])
+        for r in rows
+        if together or (r["kind"] in DRAWINGS) == (kind in DRAWINGS)
+    ]
 
 
 def regroup(db: DB, llm: LLM, s: Settings, raw: Raw, cel_id: int, image: str, ph: str) -> None:
@@ -559,7 +604,7 @@ def regroup(db: DB, llm: LLM, s: Settings, raw: Raw, cel_id: int, image: str, ph
         match = catalog.group(
             ph,
             cel["franchise"],
-            candidates(db, cel["franchise"], cel_id),
+            candidates(db, cel["franchise"], cel_id, cel["kind"]),
             _same_fn(db, llm, s.img_dir, raw.id, image),
             raw.title,
         )
@@ -692,7 +737,7 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
         known_f = db.get("baselined_franchises", None)
         if known_f is None:
             known_f = list(FIRST_FRANCHISES) if not baseline else []
-        quiet_f = set(FRANCHISES) - set(known_f)
+        quiet_f = (set(FRANCHISES) | DRAWN_KEYS) - set(known_f)
         recheck_dragon_ball(db)  # before ingest, so no relist inherits a rejection it reverses
         got = ingest(db, s, model, raws, rate, baseline, quiet, quiet_f)
         recheck_wrong_show(db)
@@ -717,7 +762,17 @@ def _sweep(db: DB, s: Settings, trigger: str, notify_on: bool, llm: LLM | None) 
         # a read is enough: requiring a whole one would keep a new franchise quiet for good.
         # Reads add up across sweeps while any franchise is quiet: one failing search a sweep is enough.
         reads = set(db.get(QUIET_READS, [])) | whole | (MANDARAKE_JOBS & read_ok)
-        done_f = {k for k in quiet_f if ((franchise_jobs(k) | MANDARAKE_JOBS) & names) <= reads}
+        # Nor for drawings: Evangelion's Yahoo search may always stop at its cap, and its drawings would
+        # never be news. Kept under a mark, so that a franchise still waits for the whole read.
+        reads |= {CUT + name for name in read_ok - whole}
+
+        def was_read(key: str) -> bool:
+            need = (franchise_jobs(key) | MANDARAKE_JOBS) & names
+            if key in DRAWN_KEYS:
+                need = {name for name in need if CUT + name not in reads}
+            return need <= reads
+
+        done_f = {k for k in quiet_f if was_read(k)}
         db.put(QUIET_READS, sorted(reads) if quiet_f - done_f else [])
         if done_f or db.get("baselined_franchises", None) is None:
             db.put("baselined_franchises", sorted(set(known_f) | done_f))

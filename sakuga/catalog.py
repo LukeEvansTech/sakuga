@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import Callable
 
-from .filters import FRANCHISES, GHIBLI
+from .filters import DRAWINGS, FRANCHISES, GHIBLI
 from .images import distance
 
 # pHash Hamming distances, measured on real listing photos (2026-11-05): a relist's re-upload, half
@@ -29,11 +29,30 @@ class Keep:
     reason: str = ""
 
 
-def keep(franchise: str, regex_kind: str, verdict: dict | None, hinted: bool = False) -> Keep:
+def drawing_wanted(franchise: str, named: str, drawing: bool) -> bool:
+    """Whether a drawing of this franchise is kept; drawing says the title itself called it one.
+
+    named is the show the LLM saw: any Ghibli cel stands under any Ghibli entry, but a drawing from a
+    film whose cels alone are wanted does not.
+    """
+    wanted = FRANCHISES[franchise]["genga"]
+    if wanted != "named":
+        return bool(wanted)
+    return drawing and bool(FRANCHISES.get(named, {"genga": True})["genga"])
+
+
+def keep(
+    franchise: str,
+    regex_kind: str,
+    verdict: dict | None,
+    hinted: bool = False,
+    drawing: bool = False,
+) -> Keep:
     """Combine the regex first pass (which already passed) with the LLM's reading of the photo.
 
     The regex finds the franchise; the LLM may only narrow: another show, a print or Cel Club, a
-    reproduction that is neither GAINAX's nor Ghibli's own limited edition, or drawings where the franchise wants cels only.
+    reproduction that is neither GAINAX's nor Ghibli's own limited edition, or drawings where the franchise wants cels only
+    (or wants those the title names, and it does not: drawing is filters.names_drawing).
     The caller keeps a hinted listing with no verdict out of the catalogue until it gets one.
     """
     gainax = regex_kind == "gainax-limited"
@@ -53,8 +72,10 @@ def keep(franchise: str, regex_kind: str, verdict: dict | None, hinted: bool = F
     no_cels = verdict.get("franchise") == "ghibli"  # its films used none
     if (no_cels or "reproduction" in (kind, regex_kind)) and not gainax:
         return Keep(False, kind, False, "LLM: reproduction")
-    if kind in ("genga", "douga") and not FRANCHISES[franchise]["genga"]:
-        return Keep(False, kind, False, f"LLM: {kind}, cels only for this franchise")
+    if kind in DRAWINGS and not drawing_wanted(franchise, verdict.get("franchise") or "", drawing):
+        some = FRANCHISES[franchise]["genga"] and not drawing
+        why = "the title does not say so" if some else "cels only for this franchise"
+        return Keep(False, kind, False, f"LLM: {kind}, {why}")
     if gainax:
         return Keep(True, "cel", True)
     return Keep(True, "cel" if kind == "reproduction" else kind, False)
